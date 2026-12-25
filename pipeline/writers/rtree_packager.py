@@ -10,15 +10,13 @@ STR R-Tree spatial tile packager for GitHub Pages & 0%-idle-CPU WebGL viewer:
 import json
 import math
 import os
-import shutil
+import time
 
 import numpy as np
 
 from pipeline.config import (
-    ORTHO_FULL_JPG,
     SRS_NAME,
     TILES_DIR,
-    VIEWER_DIR,
     Z_OFF_MEDIAN,
     Z_OFF_PLANTCOVER,
     Z_OFF_PTKM,
@@ -89,7 +87,7 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
     for fn in os.listdir(TILES_DIR):
         os.remove(os.path.join(TILES_DIR, fn))
 
-    shutil.copyfile(ORTHO_FULL_JPG, os.path.join(VIEWER_DIR, "ortho_mokotow_full.jpg"))
+    build_id = str(int(time.time()))
 
     # Reshape face arrays
     b_wall_tris = buildings["wall_pos"].reshape(-1, 3, 3)
@@ -215,7 +213,7 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
         pk.add("inter_ids", i_rm[i_ids[im]].astype(np.uint16))
         pk.add("tram_pos", tr_tris[trm].reshape(-1, 3))
         pk.add("tram_ids", tr_rm[tr_ids[trm]].astype(np.uint16))
-        pk.add("rail_pos", rail_tris[rail_t == t].reshape(-1, 3))
+        pk.add("rail_tri_pos", rail_tris[rail_t == t].reshape(-1, 3))
         pk.add("sleeper_pos", sl_segs[sl_t == t].reshape(-1, 3))
         pk.add("ptkm_pos", ptkm_tris[ptkm_t == t].reshape(-1, 3))
         pk.add("median_pos", med_tris[med_t == t].reshape(-1, 3))
@@ -267,7 +265,6 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
     ov_pk.add("ov_road_pos", r_tris[art_mask].reshape(-1, 3))
     ov_pk.add("ov_road_cc", r_cc[art_mask].astype(np.uint8))
     ov_pk.add("ov_tram_pos", transport["tram_pos"])
-    ov_pk.add("ov_rail_pos", transport["rail_pos"])
     ov_pk.add("ov_wall_pos", b_wall_tris[tw_m].reshape(-1, 3))
     ov_pk.add("ov_wall_cat", np.array([buildings["records"][i]["cat_i"] for i in b_wall_ids[tw_m]], dtype=np.uint8))
     ov_pk.add("ov_wall_h", np.array([buildings["records"][i]["h"] for i in b_wall_ids[tw_m]], dtype=np.float32))
@@ -317,6 +314,7 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
 
     index_out = {
         "meta": {
+            "build_id": build_id,
             "title": "Dzielnica Mokotów (OT_ADMS_A) — Model 3D CityGML 3.0",
             "crs": SRS_NAME,
             "adms_unit": bdot.mokotow_meta,

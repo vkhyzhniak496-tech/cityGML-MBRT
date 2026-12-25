@@ -33,10 +33,12 @@ assert c["osm_planned_rejected"] > 0, "Expected planned/proposed OSM objects to 
 metro_names = " ".join(m["name"].lower() for m in idx["metro"])
 assert "sobieskiego" not in metro_names, f"Phantom planned station leaked into metro: {metro_names}"
 
-# Verify overview.bin TOC includes PlantCover + Instanced Trees
+# Verify overview.bin TOC includes PlantCover + Instanced Trees (and NO stray ov_rail_pos!)
 ov_toc = idx["overview_toc"]
-for req_key in ("pc_forest_pos", "pc_park_pos", "pc_grass_pos", "tree_inst", "ov_tram_pos", "ov_rail_pos"):
+for req_key in ("pc_forest_pos", "pc_park_pos", "pc_grass_pos", "tree_inst", "ov_tram_pos"):
     assert req_key in ov_toc and ov_toc[req_key]["count"] > 0, f"Missing/empty overview TOC entry: {req_key}"
+assert "ov_rail_pos" not in ov_toc, "Legacy ov_rail_pos must not be in overview_toc"
+assert idx["meta"].get("build_id"), "Expected build_id cache-buster in rtree_index.json"
 
 # Verify every leaf tile binary & TOC bounds + GitHub 50MB limit
 total_tiles_mb = 0.0
@@ -52,13 +54,12 @@ for t in idx["tiles"]:
         tm = json.load(mf)
     for k, e in tm["toc"].items():
         assert e["offset"] + e["bytes"] <= bsz, f"TOC overflow in {bp}:{k}"
-    for req_k in ("lane_mark_pos", "sleeper_pos", "median_pos"):
+    for req_k in ("lane_mark_pos", "sleeper_pos", "median_pos", "rail_tri_pos"):
         assert req_k in tm["toc"], f"Missing {req_k} in {mp}"
 
 ov_sz = os.path.getsize(os.path.join(TILES, "overview.bin"))
 gz_sz = os.path.getsize(os.path.join(VIEWER, "data", "warszawa_mokotow_citygml3.gml.gz"))
-ortho_sz = os.path.getsize(os.path.join(VIEWER, "ortho_mokotow_full.jpg"))
-max_gh_mb = max(max_file_mb, ov_sz / (1024 * 1024), gz_sz / (1024 * 1024), ortho_sz / (1024 * 1024))
+max_gh_mb = max(max_file_mb, ov_sz / (1024 * 1024), gz_sz / (1024 * 1024))
 assert max_gh_mb < 25.0, f"File exceeds safe GitHub Pages threshold: {max_gh_mb:.2f} MB"
 
 # Verify gzipped CityGML header
@@ -67,7 +68,7 @@ with gzip.open(os.path.join(VIEWER, "data", "warszawa_mokotow_citygml3.gml.gz"),
 assert "<core:CityModel" in head
 
 print(f"R-Tree verified: 36 leaf tiles ({total_tiles_mb:.2f} MB total, max leaf {max_file_mb:.2f} MB)")
-print(f"Overview: {ov_sz/(1024*1024):.2f} MB | Ortho: {ortho_sz/(1024*1024):.2f} MB | CityGML.gz: {gz_sz/(1024*1024):.2f} MB")
+print(f"Overview: {ov_sz/(1024*1024):.2f} MB | CityGML.gz: {gz_sz/(1024*1024):.2f} MB | build_id: {idx['meta']['build_id']}")
 print(f"Metro M1 active ({c['metro_stations']}): {[m['name'] for m in idx['metro']]} | Rejected planned OSM: {c['osm_planned_rejected']}")
 print(f"GitHub Pages max published file: {max_gh_mb:.2f} MB (well under 50 MB warning / 100 MB limit!)")
 
@@ -80,6 +81,8 @@ for needle in (
     "polygonOffsetFactor: -0.5", "polygonOffsetFactor: -1", "polygonOffsetFactor: -2", "polygonOffsetFactor: -3", "polygonOffsetFactor: -4",
 ):
     assert needle in html, f"Missing expected symbol in viewer/index.html: {needle}"
+assert "ortho_mokotow_full.jpg" not in html, "Orthophoto texture should be removed from viewer/index.html"
+assert "rail_tri_pos" in html and "BUILD_V" in html, "Expected cache-busted rail_tri_pos in viewer/index.html"
 
 match = re.search(r'<script type="module">([\s\S]*?)</script>', html)
 assert match

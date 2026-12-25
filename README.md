@@ -29,7 +29,7 @@ Kod rozdzielono według **źródeł danych** i **warstw tematycznych CityGML 3.0
 
 ## Hierarchia wysokościowa Z (eliminacja Z-fighting)
 
-- Teren NMT + ortofotomapa (`dem:TINRelief`): `Z + 0,00 m`
+- Teren NMT (`dem:TINRelief`, cieniowany / hipsometria / jasny / siatka TIN — bez tekstury ortofotomapy): `Z + 0,00 m`
 - Pokrycie roślinne (`veg:PlantCover`): `Z + 0,015 m` (`polygonOffsetFactor: -0.5`)
 - Tereny komunikacyjne / place (`OT_PTKM_A`): `Z + 0,03 m` (`polygonOffsetFactor: -1`)
 - Pasy zieleni i wyspy (`OT_PTKM_A ∩ OT_PTTR_A`): `Z + 0,036 m` (`polygonOffsetFactor: -1.2`)

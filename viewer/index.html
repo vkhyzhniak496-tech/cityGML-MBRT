@@ -293,7 +293,7 @@
     <span class="eco-badge">R-Tree • 0% CPU idle</span>
     <div class="brand-txt">
       <h1>Mokotów (OT_ADMS_A: 35,39 km²) — Model 3D</h1>
-      <div class="sub">BDOT10k + OSM (pasy &amp; tory) • Zieleń OT_OIPR/PTLZ • Wiaty LoD2 • GUGiK NMT/NMPT</div>
+      <div class="sub">BDOT10k + OSM (pasy &amp; tory) • Zieleń OT_OIPR/PTLZ • Wiaty LoD2 • GUGiK NMT/NMPT (bez orto)</div>
     </div>
   </div>
   <div class="top-actions">
@@ -332,11 +332,11 @@
       <button class="preset-btn" data-cam="wilanowska">🚇 Metro Wilanowska</button>
     </div>
 
-    <div class="sec-title"><span>Podkład terenu (dem:TINRelief)</span></div>
+    <div class="sec-title"><span>Podkład terenu (dem:TINRelief NMT)</span></div>
     <div class="seg-group">
-      <button class="seg-btn active" data-terrain="ortho">Ortofotomapa</button>
+      <button class="seg-btn active" data-terrain="clay">Cieniowany NMT</button>
       <button class="seg-btn" data-terrain="hypso">Hipsometria</button>
-      <button class="seg-btn" data-terrain="clay">Cieniowany</button>
+      <button class="seg-btn" data-terrain="light">Jasny (mapa)</button>
       <button class="seg-btn" data-terrain="wire">Siatka TIN</button>
     </div>
 
@@ -441,7 +441,7 @@ const LAYER_STATE = {
 };
 
 const LAYER_DEFS = [
-  { key: 'terrain',       label: 'Teren NMT + Orto',          mod: 'dem:TINRelief',              z: '+0.00m',  color: '#64748b' },
+  { key: 'terrain',       label: 'Teren NMT (bez orto)',      mod: 'dem:TINRelief',              z: '+0.00m',  color: '#64748b' },
   { key: 'border',        label: 'Granica OT_ADMS_A Mokotów', mod: 'OT_ADMS_A',                  z: 'ADMS',    color: '#38bdf8' },
   { key: 'plantcover',    label: 'Pokrycie roślinne (PTLZ/TR)',mod: 'veg:PlantCover',            z: '+0.015m', color: '#15803d' },
   { key: 'ptkm',          label: 'Tereny kom. (OT_PTKM_A)',   mod: 'tran:Square',                z: '+0.03m',  color: '#94a3b8' },
@@ -646,9 +646,10 @@ baseGroups.rtreeBoxes.visible = false;
 for (const g of Object.values(baseGroups)) worldRoot.add(g);
 
 let INDEX = null;
+let BUILD_V = '';
 let heightfield = null;
 let treeInstArr = null;
-let terrainMesh = null, terrainMatOrtho, terrainMatHypso, terrainMatClay, terrainMatWire;
+let terrainMesh = null, terrainMatClay, terrainMatHypso, terrainMatLight, terrainMatWire;
 let ovWallMesh = null, ovRoofMesh = null, ovRoadMesh = null, ovTramGroup = null;
 let ovWallCat, ovWallH, ovRoofCat, ovRoofH, ovRoadCC;
 let waterAABBs = null;
@@ -1055,9 +1056,10 @@ async function loadTile(tileInfo) {
   pendingFetches.add(tid);
   activeFetches++;
   try {
+    const q = BUILD_V ? ('?v=' + BUILD_V) : '';
     const [tMeta, tBuf] = await Promise.all([
-      fetch('./' + tileInfo.meta).then(r => r.json()),
-      fetch('./' + tileInfo.bin).then(r => r.arrayBuffer()),
+      fetch('./' + tileInfo.meta + q).then(r => r.json()),
+      fetch('./' + tileInfo.bin + q).then(r => r.arrayBuffer()),
     ]);
     const toc = tMeta.toc, grp = new THREE.Group(), layers = {};
 
@@ -1102,7 +1104,8 @@ async function loadTile(tileInfo) {
     const inPos = sliceTyped(tBuf, toc.inter_pos);
     if (inPos.length > 0) { const im = makeTriMesh(inPos, SHARED_MAT.inter, 4); im.visible = LAYER_STATE.intersections; grp.add(im); layers.intersections = im; }
 
-    const trPos = sliceTyped(tBuf, toc.tram_pos), rlPos = sliceTyped(tBuf, toc.rail_pos);
+    const trPos = sliceTyped(tBuf, toc.tram_pos);
+    const rlPos = toc.rail_tri_pos ? sliceTyped(tBuf, toc.rail_tri_pos) : new Float32Array(0);
     const slPos = toc.sleeper_pos ? sliceTyped(tBuf, toc.sleeper_pos) : new Float32Array(0);
     if (trPos.length > 0) {
       const tg = new THREE.Group();
@@ -1304,8 +1307,8 @@ function applyMode(mode) {
   colorOverviewMeshes(mode);
   for (const [, entry] of tileCache) if (entry.group.visible) recolorTile(entry, mode);
   if (terrainMesh) {
-    const tMode = mode === 'height' ? 'hypso' : (mode === 'transport' ? 'clay' : 'ortho');
-    terrainMesh.material = { ortho: terrainMatOrtho, hypso: terrainMatHypso, clay: terrainMatClay, wire: terrainMatWire }[tMode];
+    const tMode = mode === 'height' ? 'hypso' : (mode === 'semantic' ? 'light' : 'clay');
+    terrainMesh.material = { clay: terrainMatClay, hypso: terrainMatHypso, light: terrainMatLight, wire: terrainMatWire }[tMode];
     document.querySelectorAll('[data-terrain]').forEach(b => b.classList.toggle('active', b.dataset.terrain === tMode));
   }
   scheduleRender();
@@ -1338,19 +1341,16 @@ function applyLayerVisibility(key, vis) {
 // Init
 // ---------------------------------------------------------------------------
 async function init() {
-  const [idxResp, ovBuf, orthoTex] = await Promise.all([
-    fetch('./tiles/rtree_index.json').then(r => r.json()),
-    fetch('./tiles/overview.bin').then(r => r.arrayBuffer()),
-    new Promise((res, rej) => new THREE.TextureLoader().load('./ortho_mokotow_full.jpg', res, undefined, rej)),
-  ]);
-  INDEX = idxResp;
+  INDEX = await fetch('./tiles/rtree_index.json?t=' + Date.now(), { cache: 'no-cache' }).then(r => r.json());
+  BUILD_V = encodeURIComponent(INDEX.meta.build_id || 'v3');
+  const ovBuf = await fetch('./tiles/overview.bin?v=' + BUILD_V).then(r => r.arrayBuffer());
   const toc = INDEX.overview_toc, m = INDEX.meta;
   heightfield = sliceTyped(ovBuf, toc.heightfield);
   waterAABBs = sliceTyped(ovBuf, toc.water_aabb);
   treeInstArr = toc.tree_inst ? sliceTyped(ovBuf, toc.tree_inst) : null;
 
-  // Terrain TINRelief (+0.00 m)
-  const tPos = sliceTyped(ovBuf, toc.terrain_pos), tUv = sliceTyped(ovBuf, toc.terrain_uv), tIdx = sliceTyped(ovBuf, toc.terrain_idx);
+  // Terrain TINRelief (+0.00 m, pure GUGiK NMT relief without orthophoto textures)
+  const tPos = sliceTyped(ovBuf, toc.terrain_pos), tIdx = sliceTyped(ovBuf, toc.terrain_idx);
   const tCol = new Float32Array(tPos.length), zSpan = Math.max(1, m.z_max_terrain - m.z_min_terrain);
   for (let i = 0; i < tPos.length; i += 3) {
     const c = rampColor(Math.max(0, Math.min(1, (tPos[i + 1] + m.z_ref - m.z_min_terrain) / zSpan)));
@@ -1358,19 +1358,16 @@ async function init() {
   }
   const tGeom = new THREE.BufferGeometry();
   tGeom.setAttribute('position', new THREE.BufferAttribute(tPos, 3));
-  tGeom.setAttribute('uv', new THREE.BufferAttribute(tUv, 2));
   tGeom.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
   tGeom.setIndex(new THREE.BufferAttribute(tIdx, 1));
   tGeom.computeVertexNormals();
 
-  orthoTex.colorSpace = THREE.SRGBColorSpace;
-  orthoTex.anisotropy = IS_MOBILE ? 2 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  terrainMatOrtho = new THREE.MeshLambertMaterial({ map: orthoTex });
+  terrainMatClay  = new THREE.MeshLambertMaterial({ color: 0x263244 });
   terrainMatHypso = new THREE.MeshLambertMaterial({ vertexColors: true });
-  terrainMatClay  = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+  terrainMatLight = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
   terrainMatWire  = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true });
 
-  terrainMesh = new THREE.Mesh(tGeom, terrainMatOrtho);
+  terrainMesh = new THREE.Mesh(tGeom, terrainMatClay);
   terrainMesh.receiveShadow = true; terrainMesh.renderOrder = 0;
   baseGroups.terrain.add(terrainMesh);
 
@@ -1389,14 +1386,13 @@ async function init() {
   const wPos = sliceTyped(ovBuf, toc.water_pos);
   if (wPos.length > 0) baseGroups.water.add(makeTriMesh(wPos, SHARED_MAT.water, 5));
 
-  // Overview Arterials, Individual Tracks, and Tall Buildings
+  // Overview Arterials, Track Corridors (3D rails load in detail R-Tree tiles), and Tall Buildings
   const ovRPos = sliceTyped(ovBuf, toc.ov_road_pos); ovRoadCC = sliceTyped(ovBuf, toc.ov_road_cc);
   if (ovRPos.length > 0) { ovRoadMesh = makeTriMesh(ovRPos, SHARED_MAT.road, 4); baseGroups.overview.add(ovRoadMesh); }
 
   ovTramGroup = new THREE.Group();
-  const ovTPos = sliceTyped(ovBuf, toc.ov_tram_pos), ovRlPos = sliceTyped(ovBuf, toc.ov_rail_pos);
+  const ovTPos = sliceTyped(ovBuf, toc.ov_tram_pos);
   if (ovTPos.length > 0) ovTramGroup.add(makeTriMesh(ovTPos, SHARED_MAT.tramBallast, 6));
-  if (ovRlPos.length > 0) ovTramGroup.add(makeTriMesh(ovRlPos, SHARED_MAT.rail, 7));
   baseGroups.overview.add(ovTramGroup);
 
   const ovWPos = sliceTyped(ovBuf, toc.ov_wall_pos), ovRfPos = sliceTyped(ovBuf, toc.ov_roof_pos);
@@ -1636,7 +1632,7 @@ document.querySelectorAll('[data-terrain]').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('[data-terrain]').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    if (terrainMesh) { terrainMesh.material = { ortho: terrainMatOrtho, hypso: terrainMatHypso, clay: terrainMatClay, wire: terrainMatWire }[btn.dataset.terrain]; scheduleRender(); }
+    if (terrainMesh) { terrainMesh.material = { clay: terrainMatClay, hypso: terrainMatHypso, light: terrainMatLight, wire: terrainMatWire }[btn.dataset.terrain]; scheduleRender(); }
   });
 });
 
