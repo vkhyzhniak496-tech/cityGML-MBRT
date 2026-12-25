@@ -1,4 +1,4 @@
-"""Verify STR R-Tree tiles, overview.bin, GitHub Pages file limits, JS syntax, and HTTP 200 endpoints."""
+"""Verify STR R-Tree tiles, overview.bin, new CityGML 3.0 layers, GitHub Pages file limits, and JS syntax."""
 import gzip
 import json
 import os
@@ -18,6 +18,24 @@ assert idx["meta"]["tile_count"] == 36
 assert len(idx["tiles"]) == 36
 assert not idx["rtree"]["leaf"], "R-Tree root should have internal branches"
 
+# Verify new CityGML 3.0 Transportation, Vegetation, CityFurniture counts & strict planned filtering
+c = idx["meta"]["counts"]
+assert c["lane_traffic_spaces"] > 8000, f"Expected lane-level TrafficSpaces, got {c['lane_traffic_spaces']}"
+assert c["individual_tracks"] > 300, f"Expected individual OSM∩SKTR tracks, got {c['individual_tracks']}"
+assert c["green_medians"] > 100, f"Expected PTKM∩PTTR green medians, got {c['green_medians']}"
+assert c["plant_covers"] > 500, f"Expected BDOT10k PlantCover polygons, got {c['plant_covers']}"
+assert c["trees_total"] > 5000 and c["trees_monuments"] >= 60 and c["trees_coniferous"] > 500
+assert c["transit_stops"] >= 500 and c["stops_with_shelter"] > 300
+assert c["metro_stations"] == 5, f"Expected exactly 5 active Metro M1 stations, got {c['metro_stations']}"
+assert c["osm_planned_rejected"] > 0, "Expected planned/proposed OSM objects to be filtered out"
+metro_names = " ".join(m["name"].lower() for m in idx["metro"])
+assert "sobieskiego" not in metro_names, f"Phantom planned station leaked into metro: {metro_names}"
+
+# Verify overview.bin TOC includes PlantCover + Instanced Trees
+ov_toc = idx["overview_toc"]
+for req_key in ("pc_forest_pos", "pc_park_pos", "pc_grass_pos", "tree_inst", "ov_tram_pos", "ov_rail_pos"):
+    assert req_key in ov_toc and ov_toc[req_key]["count"] > 0, f"Missing/empty overview TOC entry: {req_key}"
+
 # Verify every leaf tile binary & TOC bounds + GitHub 50MB limit
 total_tiles_mb = 0.0
 max_file_mb = 0.0
@@ -32,6 +50,8 @@ for t in idx["tiles"]:
         tm = json.load(mf)
     for k, e in tm["toc"].items():
         assert e["offset"] + e["bytes"] <= bsz, f"TOC overflow in {bp}:{k}"
+    for req_k in ("lane_mark_pos", "sleeper_pos", "median_pos"):
+        assert req_k in tm["toc"], f"Missing {req_k} in {mp}"
 
 ov_sz = os.path.getsize(os.path.join(TILES, "overview.bin"))
 gz_sz = os.path.getsize(os.path.join(VIEWER, "data", "warszawa_mokotow_citygml3.gml.gz"))
@@ -46,13 +66,19 @@ assert "<core:CityModel" in head
 
 print(f"R-Tree verified: 36 leaf tiles ({total_tiles_mb:.2f} MB total, max leaf {max_file_mb:.2f} MB)")
 print(f"Overview: {ov_sz/(1024*1024):.2f} MB | Ortho: {ortho_sz/(1024*1024):.2f} MB | CityGML.gz: {gz_sz/(1024*1024):.2f} MB")
+print(f"Metro M1 active ({c['metro_stations']}): {[m['name'] for m in idx['metro']]} | Rejected planned OSM: {c['osm_planned_rejected']}")
 print(f"GitHub Pages max published file: {max_gh_mb:.2f} MB (well under 50 MB warning / 100 MB limit!)")
 
-# Verify JS ES-module syntax & zero continuous rAF loop & R-Tree functions
+# Verify JS ES-module syntax, R-Tree, Z-stack polygonOffset, and InstancedMesh builders
 with open(os.path.join(VIEWER, "index.html"), encoding="utf-8") as f:
     html = f.read()
-assert "rtreeSearchBBox" in html and "rtreeSearchRay" in html and "probeTerrainAnalytic" in html and "scheduleRender" in html
-assert "polygonOffsetFactor: -1" in html and "polygonOffsetFactor: -2" in html and "polygonOffsetFactor: -3" in html
+for needle in (
+    "rtreeSearchBBox", "rtreeSearchRay", "probeTerrainAnalytic", "scheduleRender",
+    "buildInstancedTrees", "buildInstancedTransitFurniture",
+    "polygonOffsetFactor: -0.5", "polygonOffsetFactor: -1", "polygonOffsetFactor: -2", "polygonOffsetFactor: -3",
+):
+    assert needle in html, f"Missing expected symbol in viewer/index.html: {needle}"
+
 match = re.search(r'<script type="module">([\s\S]*?)</script>', html)
 assert match
 tmp_mjs = os.path.join(VIEWER, "_syntax_check.mjs")
@@ -71,4 +97,4 @@ if "--http" in sys.argv:
         req = urllib.request.Request(url, method="HEAD")
         with urllib.request.urlopen(req, timeout=5) as r:
             print(f"HTTP {r.status} | {r.headers.get('Content-Length'):>8} B | {url}")
-print("ALL R-TREE & GITHUB PAGES CHECKS PASSED!")
+print("ALL R-TREE, CITYGML 3.0 & GITHUB PAGES CHECKS PASSED!")

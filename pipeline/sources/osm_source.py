@@ -1,0 +1,152 @@
+"""
+OpenStreetMap data source loader with:
+  - Strict exclusion of ALL planned / under-construction features (`proposed=*`, `construction=*`,
+    `subway=proposed`, `railway=proposed|construction`, `highway=proposed|construction`).
+  - STRtree spatial indexes for:
+      * road attribute dictionary (lanes, lanes:forward/backward, bus:lanes, cycleway, turn:lanes, timestamp)
+      * individual rail/tram/subway track centerlines (`railway=tram|rail|subway`)
+      * dedicated cycleways (`highway=cycleway`)
+      * transit stops & shelters (`name`, `ref`, `network`, `public_transport`, `shelter`)
+      * real operating Metro M1 stations
+      * named buildings (attribute dictionary only)
+"""
+import json
+import os
+
+from shapely.geometry import LineString, Point, Polygon
+from shapely.strtree import STRtree
+
+from pipeline.config import OSM_MAIN_JSON, OSM_STOPS_CYCLE_JSON
+from pipeline.geo_utils import parse_iso_dt, wgs84_to_2180
+
+
+def is_planned_or_construction(tags):
+    """Strictly reject any proposed/planned/under-construction OSM feature."""
+    if not tags:
+        return False
+    if "proposed" in tags or "construction" in tags:
+        return True
+    if tags.get("subway") in ("proposed", "construction"):
+        return True
+    if tags.get("railway") in ("proposed", "construction", "abandoned", "disused"):
+        return True
+    if tags.get("highway") in ("proposed", "construction"):
+        return True
+    if tags.get("station") in ("proposed", "construction"):
+        return True
+    if tags.get("public_transport") in ("proposed", "construction"):
+        return True
+    return False
+
+
+class OSMSource:
+    def __init__(self, main_path=OSM_MAIN_JSON, stops_path=OSM_STOPS_CYCLE_JSON):
+        self.roads = []
+        self.rails = []
+        self.cycleways = []
+        self.buildings = []
+        self.stops = []
+        self.metro_stations = []
+        self.rejected_planned_count = 0
+
+        self._load_file(main_path)
+        if os.path.exists(stops_path):
+            self._load_file(stops_path)
+
+        self.road_tree = STRtree([r["geom"] for r in self.roads]) if self.roads else None
+        self.rail_tree = STRtree([r["geom"] for r in self.rails]) if self.rails else None
+        self.bldg_tree = STRtree([b["geom"] for b in self.buildings]) if self.buildings else None
+        self.stop_tree = STRtree([s["geom"] for s in self.stops]) if self.stops else None
+
+    def _load_file(self, path):
+        if not os.path.exists(path):
+            return
+        with open(path, "r", encoding="utf-8") as f:
+            osm = json.load(f)
+
+        nodes = {}
+        seen_stop_ids = {s["osm_id"] for s in self.stops}
+        seen_metro_ids = {m["osm_id"] for m in self.metro_stations}
+        seen_way_ids = {
+            "road": {r["osm_id"] for r in self.roads},
+            "rail": {r["osm_id"] for r in self.rails},
+            "cycle": {c["osm_id"] for c in self.cycleways},
+            "bldg": {b["osm_id"] for b in self.buildings},
+        }
+
+        for el in osm.get("elements", []):
+            if el["type"] != "node":
+                continue
+            e, n = wgs84_to_2180(el["lat"], el["lon"])
+            nodes[el["id"]] = (e, n)
+            tags = el.get("tags", {})
+            if not tags:
+                continue
+            if is_planned_or_construction(tags):
+                self.rejected_planned_count += 1
+                continue
+
+            nid = f"node/{el['id']}"
+            # Real operating Metro M1 stations only!
+            if tags.get("station") == "subway" and tags.get("railway") == "station" and tags.get("name"):
+                if nid not in seen_metro_ids:
+                    seen_metro_ids.add(nid)
+                    self.metro_stations.append({
+                        "osm_id": nid, "e": e, "n": n, "geom": Point(e, n),
+                        "name": tags["name"], "tags": tags, "timestamp": el.get("timestamp", ""),
+                    })
+
+            # Real operating bus/tram stops & platforms
+            if (
+                tags.get("highway") == "bus_stop"
+                or tags.get("railway") == "tram_stop"
+                or tags.get("public_transport") in ("platform", "stop_position")
+            ):
+                if nid not in seen_stop_ids:
+                    seen_stop_ids.add(nid)
+                    self.stops.append({
+                        "osm_id": nid, "e": e, "n": n, "geom": Point(e, n),
+                        "tags": tags, "timestamp": el.get("timestamp", ""),
+                    })
+
+        for el in osm.get("elements", []):
+            if el["type"] != "way":
+                continue
+            tags = el.get("tags", {})
+            if not tags:
+                continue
+            if is_planned_or_construction(tags):
+                self.rejected_planned_count += 1
+                continue
+            pts = [nodes[nid] for nid in el.get("nodes", []) if nid in nodes]
+            if len(pts) < 2:
+                continue
+
+            wid = f"way/{el['id']}"
+            rec_base = {
+                "osm_id": wid,
+                "timestamp": el.get("timestamp", ""),
+                "dt": parse_iso_dt(el.get("timestamp", "")),
+                "tags": tags,
+            }
+
+            hw = tags.get("highway", "")
+            if hw == "cycleway" and wid not in seen_way_ids["cycle"]:
+                seen_way_ids["cycle"].add(wid)
+                self.cycleways.append(dict(rec_base, geom=LineString(pts)))
+            elif hw and hw not in ("footway", "path", "steps", "pedestrian") and wid not in seen_way_ids["road"]:
+                seen_way_ids["road"].add(wid)
+                self.roads.append(dict(rec_base, geom=LineString(pts)))
+
+            rw = tags.get("railway", "")
+            if rw in ("tram", "rail", "subway") and wid not in seen_way_ids["rail"]:
+                seen_way_ids["rail"].add(wid)
+                self.rails.append(dict(rec_base, railway_type=rw, geom=LineString(pts)))
+
+            if "building" in tags and "name" in tags and len(pts) >= 4 and wid not in seen_way_ids["bldg"]:
+                p = Polygon(pts)
+                if not p.is_valid:
+                    p = p.buffer(0)
+                if not p.is_empty:
+                    seen_way_ids["bldg"].add(wid)
+                    self.buildings.append(dict(rec_base, geom=p))

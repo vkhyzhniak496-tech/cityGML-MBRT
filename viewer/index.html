@@ -70,7 +70,7 @@
   .btn.primary:hover { background: #0369a1; }
 
   #left-panel {
-    position: fixed; top: 70px; left: 10px; bottom: 48px; width: 308px;
+    position: fixed; top: 70px; left: 10px; bottom: 48px; width: 316px;
     display: flex; flex-direction: column; overflow: hidden; z-index: 25;
   }
   .drawer-head {
@@ -146,7 +146,7 @@
   .legend-item { display: flex; align-items: center; gap: 5px; font-size: 10.8px; color: var(--muted); }
 
   #right-panel {
-    position: fixed; top: 70px; right: 10px; width: 342px; max-height: calc(100vh - 122px);
+    position: fixed; top: 70px; right: 10px; width: 348px; max-height: calc(100vh - 122px);
     display: flex; flex-direction: column; overflow: hidden; z-index: 25;
   }
   .insp-header {
@@ -176,20 +176,20 @@
     background: rgba(2, 6, 23, 0.8); border: 1px solid rgba(148,163,184,0.18);
     border-radius: 8px; padding: 7px 9px; font-family: ui-monospace, Consolas, monospace;
     font-size: 10.2px; line-height: 1.42; color: #a5f3fc;
-    overflow-x: auto; white-space: pre; max-height: 180px; overflow-y: auto;
+    overflow-x: auto; white-space: pre; max-height: 185px; overflow-y: auto;
   }
 
   #statusbar {
     position: fixed; bottom: 8px; left: 10px; right: 10px;
     display: flex; align-items: center; justify-content: space-between;
-    padding: 6px 13px; font-size: 11.2px; color: var(--muted); z-index: 20;
+    padding: 6px 13px; font-size: 11.1px; color: var(--muted); z-index: 20;
     gap: 10px; flex-wrap: wrap;
   }
   #statusbar strong { color: var(--text); font-variant-numeric: tabular-nums; }
   .status-pills { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 
   #compass {
-    position: fixed; bottom: 52px; right: 364px; width: 44px; height: 44px;
+    position: fixed; bottom: 52px; right: 370px; width: 44px; height: 44px;
     border-radius: 50%; display: flex; align-items: center; justify-content: center;
     z-index: 14; pointer-events: none;
   }
@@ -198,7 +198,6 @@
     display: flex; flex-direction: column; align-items: center; line-height: 1;
   }
 
-  /* Mobile Floating Bottom Dock & Backdrop (hidden on desktop) */
   #mobile-dock { display: none; }
   #mobile-backdrop {
     display: none; position: fixed; inset: 0; background: rgba(2, 6, 23, 0.5); z-index: 24;
@@ -216,10 +215,6 @@
   }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  /* -------------------------------------------------------------------------
-     RESPONSIVE MOBILE LAYOUT (phones & small tablets <= 860px)
-     Full-bleed 3D canvas + slim top bar + bottom thumb dock + slide-up sheets
-     ------------------------------------------------------------------------- */
   @media (max-width: 860px) {
     #topbar {
       flex-direction: column; align-items: stretch;
@@ -243,7 +238,6 @@
       width: 38px; height: 38px;
     }
 
-    /* Slide-up bottom sheets for Left & Right panels */
     #left-panel, #right-panel {
       top: auto; left: 0; right: 0; bottom: 0; width: 100%;
       max-height: 66dvh; border-radius: 16px 16px 0 0;
@@ -256,7 +250,6 @@
     .drawer-handle { display: block; }
     #left-panel .drawer-head { display: flex; }
 
-    /* Thumb-reachable Bottom Dock */
     #mobile-dock {
       display: flex; position: fixed;
       left: 10px; right: 10px; bottom: calc(10px + var(--safe-b));
@@ -287,8 +280,8 @@
 
 <div id="loader">
   <div class="spinner"></div>
-  <div style="font-size:14.5px;font-weight:650;">Ładowanie Mokotowa 3D (CityGML 3.0)…</div>
-  <div style="font-size:12px;color:#94a3b8;">STR R-Tree • 0% CPU w spoczynku • Tryb mobilny &amp; desktop</div>
+  <div style="font-size:14.5px;font-weight:650;">Ładowanie Mokotowa 3D (OGC CityGML 3.0)…</div>
+  <div style="font-size:12px;color:#94a3b8;">Pasy ruchu • Pojedyncze tory • Zieleń BDOT10k • Wiaty LoD2 • STR R-Tree</div>
 </div>
 
 <div id="canvas-wrap"></div>
@@ -300,7 +293,7 @@
     <span class="eco-badge">R-Tree • 0% CPU idle</span>
     <div class="brand-txt">
       <h1>Mokotów (OT_ADMS_A: 35,39 km²) — Model 3D</h1>
-      <div class="sub">BDOT10k Master • GUGiK NMT/NMPT/Orto • Słownik OSM • STR R-Tree</div>
+      <div class="sub">BDOT10k + OSM (pasy &amp; tory) • Zieleń OT_OIPR/PTLZ • Wiaty LoD2 • GUGiK NMT/NMPT</div>
     </div>
   </div>
   <div class="top-actions">
@@ -332,10 +325,10 @@
 
     <div class="preset-grid" style="margin-bottom:6px;">
       <button class="preset-btn" data-cam="district">🗺 Cały Mokotów</button>
+      <button class="preset-btn" data-cam="sobieskiego">🚊 Sobieskiego (Tory/Wiaty)</button>
+      <button class="preset-btn" data-cam="skarpa">⛰ Skarpa &amp; Parki</button>
       <button class="preset-btn" data-cam="sluzewiec">🏢 Służewiec</button>
-      <button class="preset-btn" data-cam="skarpa">⛰ Skarpa &amp; Król.</button>
-      <button class="preset-btn" data-cam="sobieskiego">🚊 Sobieskiego</button>
-      <button class="preset-btn" data-cam="wilanowska">🚇 Wilanowska</button>
+      <button class="preset-btn" data-cam="wilanowska">🚇 Metro Wilanowska</button>
       <button class="preset-btn" data-cam="czerniakow">💧 Czerniaków</button>
     </div>
 
@@ -369,7 +362,7 @@
     <div class="sec-title"><span>Legenda zabudowy (OT_BUBD_A)</span></div>
     <div class="legend-grid" id="legend-bldg"></div>
 
-    <div class="sec-title"><span>Legenda dróg (tryb komunikacji)</span></div>
+    <div class="sec-title"><span>Legenda komunikacji (pasy &amp; tory)</span></div>
     <div class="legend-grid" id="legend-road"></div>
   </div>
 </aside>
@@ -394,7 +387,6 @@
   <div id="compass-needle"><span>▲</span><span>N</span></div>
 </div>
 
-<!-- Mobile Bottom Dock -->
 <nav id="mobile-dock" class="glass">
   <button class="dock-btn" id="dock-layers">☰ Warstwy</button>
   <button class="dock-btn" id="dock-inspector">ℹ Inspektor</button>
@@ -403,11 +395,11 @@
 
 <footer id="statusbar" class="glass">
   <div class="status-pills">
-    <span>Kursor EPSG:2180: <strong id="st-coords">—</strong></span>
-    <span>NMT (analitycznie): <strong id="st-elev">—</strong></span>
+    <span>EPSG:2180: <strong id="st-coords">—</strong></span>
+    <span>NMT: <strong id="st-elev">—</strong></span>
   </div>
   <div class="status-pills">
-    <span>Z-stack: <strong>NMT 0.00 | PTKM +0.03 | SKJZ +0.06 | SKTR +0.09 m</strong></span>
+    <span>Z-stack: <strong>NMT 0.00 | Veg +0.015 | PTKM +0.03 | SKDR +0.045 | SKJZ +0.06 | SKTR +0.09 m</strong></span>
   </div>
 </footer>
 
@@ -437,26 +429,31 @@ const ROAD_PALETTE = [
   { hex: 0xeab308, label: 'Klasa Z (zbiorcza)' },
   { hex: 0x64748b, label: 'Klasa L (lokalna)' },
   { hex: 0x475569, label: 'Klasa D / wewn.' },
-  { hex: 0x06b6d4, label: 'Odcinek z Buspasem' },
+  { hex: 0x06b6d4, label: 'Buspas (bus:lanes)' },
+  { hex: 0xdc2626, label: 'Drogi rowerowe' },
+  { hex: 0x4ade80, label: 'Pasy zieleni (PTKM∩PTTR)' },
 ];
 
 const LAYER_STATE = {
-  terrain: true, border: true, ptkm: true, paths: false,
-  roads: true, intersections: true, trams: true, buildings: true,
-  water: true, stops: true,
+  terrain: true, border: true, plantcover: true, ptkm: true, medians: true,
+  paths: true, roads: true, intersections: true, trams: true,
+  buildings: true, trees: true, water: true, stops: true,
 };
 
 const LAYER_DEFS = [
-  { key: 'terrain',       label: 'Teren NMT + Orto',         mod: 'dem:TINRelief',        z: '+0.00m', color: '#64748b' },
-  { key: 'border',        label: 'Granica OT_ADMS_A Mokotów',mod: 'OT_ADMS_A',            z: 'ADMS',   color: '#38bdf8' },
-  { key: 'ptkm',          label: 'Tereny kom. (OT_PTKM_A)',  mod: 'tran:Square',          z: '+0.03m', color: '#94a3b8' },
-  { key: 'paths',         label: 'Ciągi piesze/row. (SKRP)', mod: 'tran:AuxTrafficSpace', z: '+0.045m',color: '#ea580c' },
-  { key: 'roads',         label: 'Jezdnie (OT_SKJZ_L)',      mod: 'tran:Road/Section',    z: '+0.06m', color: '#475569' },
-  { key: 'intersections', label: 'Węzły drogowe (przycięte)',mod: 'tran:Intersection',    z: '+0.06m', color: '#38bdf8' },
-  { key: 'trams',         label: 'Torowiska (OT_SKTR_L)',    mod: 'tran:Railway',         z: '+0.09m', color: '#22c55e' },
-  { key: 'buildings',     label: 'Budynki 3D (OT_BUBD_A)',   mod: 'bldg:Building',        z: 'NMPT',   color: '#eab308' },
-  { key: 'water',         label: 'Wody (Wisła, Czerniak.)',  mod: 'wtr:WaterBody',        z: 'NMT',    color: '#0284c7' },
-  { key: 'stops',         label: 'Przystanki + Metro M1',    mod: 'frn:CityFurniture',    z: 'NMT',    color: '#facc15' },
+  { key: 'terrain',       label: 'Teren NMT + Orto',          mod: 'dem:TINRelief',              z: '+0.00m',  color: '#64748b' },
+  { key: 'border',        label: 'Granica OT_ADMS_A Mokotów', mod: 'OT_ADMS_A',                  z: 'ADMS',    color: '#38bdf8' },
+  { key: 'plantcover',    label: 'Pokrycie roślinne (PTLZ/TR)',mod: 'veg:PlantCover',            z: '+0.015m', color: '#15803d' },
+  { key: 'ptkm',          label: 'Tereny kom. (OT_PTKM_A)',   mod: 'tran:Square',                z: '+0.03m',  color: '#94a3b8' },
+  { key: 'medians',       label: 'Pasy zieleni / wyspy',      mod: 'tran:AuxTrafficArea',        z: '+0.036m', color: '#4ade80' },
+  { key: 'paths',         label: 'Drogi rowerowe & piesze',   mod: 'OT_SKRP_L + cycleway',       z: '+0.045m', color: '#dc2626' },
+  { key: 'roads',         label: 'Jezdnie i pasy (SKJZ+OSM)', mod: 'tran:Road (lane)',           z: '+0.06m',  color: '#475569' },
+  { key: 'intersections', label: 'Węzły drogowe (przycięte)', mod: 'tran:Intersection',          z: '+0.06m',  color: '#38bdf8' },
+  { key: 'trams',         label: 'Pojedyncze tory i szyny',   mod: 'tran:Railway (OSM∩SKTR)',    z: '+0.09m',  color: '#a8a29e' },
+  { key: 'buildings',     label: 'Budynki 3D (OT_BUBD_A)',    mod: 'bldg:Building',              z: 'NMPT',    color: '#eab308' },
+  { key: 'trees',         label: 'Drzewa i pomniki (OIPR_P)', mod: 'veg:SolitaryVegetation',     z: 'NMT',     color: '#22c55e' },
+  { key: 'water',         label: 'Wody (Wisła, Czerniak.)',   mod: 'wtr:WaterBody',              z: 'NMT',     color: '#0284c7' },
+  { key: 'stops',         label: 'Wiaty LoD2 + Metro M1',     mod: 'frn:CityFurniture',          z: '+0.15m',  color: '#facc15' },
 ];
 
 const legB = document.getElementById('legend-bldg');
@@ -500,7 +497,31 @@ document.getElementById('dock-reset').addEventListener('click', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Mobile-Optimized Three.js Renderer (no MSAA on phone, DPR <= 1.0 on phone)
+// Helper: Merge Static Box Parts into 1 BufferGeometry (for InstancedMesh!)
+// ---------------------------------------------------------------------------
+function mergeBoxes(specs) {
+  const posList = [], normList = [];
+  for (const [w, h, d, ox, oy, oz] of specs) {
+    const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+    g.translate(ox, oy, oz);
+    posList.push(g.attributes.position.array);
+    normList.push(g.attributes.normal.array);
+    g.dispose();
+  }
+  const total = posList.reduce((s, a) => s + a.length, 0);
+  const pos = new Float32Array(total), norm = new Float32Array(total);
+  let off = 0;
+  for (let i = 0; i < posList.length; i++) {
+    pos.set(posList[i], off); norm.set(normList[i], off); off += posList[i].length;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Three.js Renderer (Mobile-Optimized, 0% Idle CPU)
 // ---------------------------------------------------------------------------
 const wrap = document.getElementById('canvas-wrap');
 const renderer = new THREE.WebGLRenderer({
@@ -524,21 +545,20 @@ renderer.domElement.addEventListener('webglcontextrestored', () => scheduleRende
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b1220);
 
-const camera = new THREE.PerspectiveCamera(IS_MOBILE ? 52 : 45, window.innerWidth / window.innerHeight, 5.0, 26000);
+const camera = new THREE.PerspectiveCamera(IS_MOBILE ? 52 : 45, window.innerWidth / window.innerHeight, 4.0, 26000);
 camera.position.set(IS_MOBILE ? 1800 : 1600, IS_MOBILE ? 3400 : 2600, IS_MOBILE ? 5600 : 4400);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = false;
 controls.maxPolarAngle = Math.PI / 2 - 0.02;
-controls.minDistance = 70;
+controls.minDistance = 40;
 controls.maxDistance = 14000;
 controls.rotateSpeed = IS_MOBILE ? 0.65 : 0.85;
 controls.zoomSpeed = IS_MOBILE ? 0.9 : 1.0;
 controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 controls.target.set(0, 20, 0);
 
-const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 0.95);
-scene.add(hemiLight);
+scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x334155, 0.98));
 const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
 sunLight.position.set(2200, 3600, 1800);
 sunLight.shadow.mapSize.set(1024, 1024);
@@ -555,32 +575,51 @@ const worldRoot = new THREE.Group();
 worldRoot.scale.y = 1.5;
 scene.add(worldRoot);
 
+// Rigid Z-offset polygonOffset stack (ZERO Z-fighting!)
 const SHARED_MAT = {
+  pcForest: new THREE.MeshLambertMaterial({
+    color: 0x166534, transparent: true, opacity: 0.78, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -0.5,
+  }),
+  pcPark: new THREE.MeshLambertMaterial({
+    color: 0x22c55e, transparent: true, opacity: 0.56, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -0.55, polygonOffsetUnits: -0.55,
+  }),
+  pcGrass: new THREE.MeshLambertMaterial({
+    color: 0x65a30d, transparent: true, opacity: 0.42, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -0.45, polygonOffsetUnits: -0.45,
+  }),
   ptkm: new THREE.MeshLambertMaterial({
-    color: 0x64748b, transparent: true, opacity: 0.48, side: THREE.DoubleSide,
+    color: 0x64748b, transparent: true, opacity: 0.50, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  }),
+  median: new THREE.MeshLambertMaterial({
+    color: 0x4ade80, transparent: true, opacity: 0.85, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1.2, polygonOffsetUnits: -1.2,
   }),
   foot: new THREE.MeshLambertMaterial({
     color: 0xcbd5e1, transparent: true, opacity: 0.72, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -1.5,
   }),
   cycle: new THREE.MeshLambertMaterial({
-    color: 0xc2410c, transparent: true, opacity: 0.85, side: THREE.DoubleSide,
-    polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -1.5,
+    color: 0xdc2626, transparent: true, opacity: 0.90, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1.6, polygonOffsetUnits: -1.6,
   }),
   road: new THREE.MeshLambertMaterial({
     vertexColors: true, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   }),
+  laneMark: new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.78 }),
   inter: new THREE.MeshLambertMaterial({
     color: 0x3b495e, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -2.1, polygonOffsetUnits: -2.1,
   }),
-  tram: new THREE.MeshLambertMaterial({
-    color: 0x16a34a, side: THREE.DoubleSide,
+  tramBallast: new THREE.MeshLambertMaterial({
+    color: 0x57534e, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
   }),
-  rail: new THREE.LineBasicMaterial({ color: 0xf1f5f9 }),
+  sleeper: new THREE.LineBasicMaterial({ color: 0x92400e }),
+  rail: new THREE.LineBasicMaterial({ color: 0xf8fafc }),
   bldgWall: new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 1.0, side: THREE.DoubleSide }),
   bldgRoof: new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 1.0, side: THREE.DoubleSide }),
   water: new THREE.MeshLambertMaterial({
@@ -592,7 +631,9 @@ const SHARED_MAT = {
 const baseGroups = {
   terrain: new THREE.Group(),
   border: new THREE.Group(),
+  plantcover: new THREE.Group(),
   water: new THREE.Group(),
+  trees: new THREE.Group(),
   stops: new THREE.Group(),
   overview: new THREE.Group(),
   rtreeBoxes: new THREE.Group(),
@@ -603,6 +644,7 @@ for (const g of Object.values(baseGroups)) worldRoot.add(g);
 
 let INDEX = null;
 let heightfield = null;
+let treeInstArr = null;
 let terrainMesh = null, terrainMatOrtho, terrainMatHypso, terrainMatClay, terrainMatWire;
 let ovWallMesh = null, ovRoofMesh = null, ovRoadMesh = null, ovTramGroup = null;
 let ovWallCat, ovWallH, ovRoofCat, ovRoofH, ovRoadCC;
@@ -610,7 +652,6 @@ let waterAABBs = null;
 let currentMode = 'urban';
 let currentExag = 1.5;
 
-// Mobile-adaptive R-Tree LRU memory budget (prevents iOS Safari / Android OOM!)
 const MAX_CACHED_TILES = IS_MOBILE ? 8 : 18;
 const MAX_CONCURRENT = IS_MOBILE ? 2 : 4;
 const DETAIL_DIST_THRESHOLD = IS_MOBILE ? 2700 : 3600;
@@ -774,6 +815,14 @@ function makeTriMesh(posArr, mat, renderOrder, castShadow = false) {
   return m;
 }
 
+function makeLineSegments(posArr, mat, renderOrder) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+  const l = new THREE.LineSegments(g, mat);
+  l.renderOrder = renderOrder;
+  return l;
+}
+
 function fillBuildingColors(geom, ids, bldgs, isRoof, mode) {
   const fCount = ids.length, col = new Float32Array(fCount * 9), tmp = new THREE.Color();
   for (let f = 0; f < fCount; f++) {
@@ -793,7 +842,7 @@ function fillRoadColors(geom, ccArr, mode) {
   for (let f = 0; f < fCount; f++) {
     const cc = ccArr[f];
     if (mode === 'transport') tmp.setHex((ROAD_PALETTE[cc] || ROAD_PALETTE[4]).hex);
-    else if (mode === 'semantic') tmp.setHex(0x334155);
+    else if (mode === 'semantic') tmp.setHex(cc === 5 ? 0x06b6d4 : 0x334155);
     else tmp.setHex(cc <= 1 ? 0x1e293b : (cc === 5 ? 0x0891b2 : 0x334155));
     const k = f * 9;
     col[k]=tmp.r; col[k+1]=tmp.g; col[k+2]=tmp.b; col[k+3]=tmp.r; col[k+4]=tmp.g; col[k+5]=tmp.b; col[k+6]=tmp.r; col[k+7]=tmp.g; col[k+8]=tmp.b;
@@ -818,6 +867,180 @@ function colorOverviewMeshes(mode) {
   colorOv(ovWallMesh, ovWallCat, ovWallH, false);
   colorOv(ovRoofMesh, ovRoofCat, ovRoofH, true);
   if (ovRoadMesh && ovRoadCC) fillRoadColors(ovRoadMesh.geometry, ovRoadCC, mode);
+}
+
+// ---------------------------------------------------------------------------
+// Instanced Builders: BDOT10k Trees (4 draw calls) & LoD2 Shelters (5 draw calls)
+// ---------------------------------------------------------------------------
+function buildInstancedTrees(treeInst) {
+  const n = Math.floor(treeInst.length / 6);
+  if (n === 0) return;
+  const decidIdx = [], conifIdx = [], monumIdx = [];
+  for (let i = 0; i < n; i++) {
+    const tc = Math.round(treeInst[i * 6 + 5]);
+    if (tc === 2) monumIdx.push(i);
+    else if (tc === 1) conifIdx.push(i);
+    else decidIdx.push(i);
+  }
+  const dummy = new THREE.Object3D();
+
+  // 1. Trunks for all 5,201 trees (1 draw call)
+  const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4423 });
+  const trunkMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.30, 1.0, 5), trunkMat, n);
+  for (let i = 0; i < n; i++) {
+    const k = i * 6;
+    const x = treeInst[k], y = treeInst[k+1], z = treeInst[k+2], h = treeInst[k+3], tc = Math.round(treeInst[k+5]);
+    const trH = tc === 1 ? h * 0.28 : h * 0.42;
+    const trR = tc === 2 ? Math.max(0.55, h * 0.045) : Math.max(0.28, h * 0.028);
+    dummy.position.set(x, y + trH * 0.5, z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(trR, trH, trR);
+    dummy.updateMatrix();
+    trunkMesh.setMatrixAt(i, dummy.matrix);
+  }
+  trunkMesh.instanceMatrix.needsUpdate = true;
+  baseGroups.trees.add(trunkMesh);
+
+  // 2. Deciduous crowns (1 draw call)
+  if (decidIdx.length > 0) {
+    const dMesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.5, 0), new THREE.MeshLambertMaterial({ color: 0x2e8b57 }), decidIdx.length);
+    decidIdx.forEach((ti, ii) => {
+      const k = ti * 6;
+      const x = treeInst[k], y = treeInst[k+1], z = treeInst[k+2], h = treeInst[k+3], cr = treeInst[k+4];
+      const crH = h * 0.62;
+      dummy.position.set(x, y + h - crH * 0.48, z);
+      dummy.rotation.set(0, (ti * 1.7) % 6.28, 0);
+      dummy.scale.set(cr, crH, cr);
+      dummy.updateMatrix();
+      dMesh.setMatrixAt(ii, dummy.matrix);
+    });
+    dMesh.instanceMatrix.needsUpdate = true;
+    baseGroups.trees.add(dMesh);
+  }
+
+  // 3. Coniferous crowns (1 draw call)
+  if (conifIdx.length > 0) {
+    const cMesh = new THREE.InstancedMesh(new THREE.ConeGeometry(0.5, 1.0, 6), new THREE.MeshLambertMaterial({ color: 0x14532d }), conifIdx.length);
+    conifIdx.forEach((ti, ii) => {
+      const k = ti * 6;
+      const x = treeInst[k], y = treeInst[k+1], z = treeInst[k+2], h = treeInst[k+3], cr = treeInst[k+4];
+      const crH = h * 0.78;
+      dummy.position.set(x, y + h * 0.22 + crH * 0.5, z);
+      dummy.rotation.set(0, (ti * 1.1) % 6.28, 0);
+      dummy.scale.set(cr, crH, cr);
+      dummy.updateMatrix();
+      cMesh.setMatrixAt(ii, dummy.matrix);
+    });
+    cMesh.instanceMatrix.needsUpdate = true;
+    baseGroups.trees.add(cMesh);
+  }
+
+  // 4. Natural monuments (pomniki przyrody, 1 draw call — distinct emerald-gold crown!)
+  if (monumIdx.length > 0) {
+    const mMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshLambertMaterial({ color: 0x10b981, emissive: 0x064e3b, emissiveIntensity: 0.35 }), monumIdx.length);
+    monumIdx.forEach((ti, ii) => {
+      const k = ti * 6;
+      const x = treeInst[k], y = treeInst[k+1], z = treeInst[k+2], h = treeInst[k+3], cr = treeInst[k+4] * 1.15;
+      const crH = h * 0.65;
+      dummy.position.set(x, y + h - crH * 0.45, z);
+      dummy.rotation.set(0, (ti * 0.9) % 6.28, 0);
+      dummy.scale.set(cr, crH, cr);
+      dummy.updateMatrix();
+      mMesh.setMatrixAt(ii, dummy.matrix);
+    });
+    mMesh.instanceMatrix.needsUpdate = true;
+    baseGroups.trees.add(mMesh);
+  }
+}
+
+function buildInstancedTransitFurniture(stops, metro) {
+  const dummy = new THREE.Object3D();
+  const shelterStops = stops.filter(s => s.has_shelter === 1);
+
+  if (stops.length > 0) {
+    // 1. Boarding platform (+0.15 m above NMT), aligned to nearest road/track azimuth
+    const platGeo = new THREE.BoxGeometry(6.5, 0.15, 2.2);
+    platGeo.translate(0, 0.075, 0);
+    const platMesh = new THREE.InstancedMesh(platGeo, new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }), stops.length);
+    // 2. Warsaw yellow-red timetable totem pole at platform front
+    const totemGeo = mergeBoxes([
+      [0.14, 2.65, 0.14, 2.65, 1.48, 0.55],
+      [0.60, 0.85, 0.18, 2.65, 2.35, 0.55],
+    ]);
+    const totemMesh = new THREE.InstancedMesh(totemGeo, new THREE.MeshLambertMaterial({ color: 0xfacc15 }), stops.length);
+
+    stops.forEach((st, i) => {
+      dummy.position.set(st.pos[0], st.pos[1], st.pos[2]);
+      dummy.rotation.set(0, st.rot_y || 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      platMesh.setMatrixAt(i, dummy.matrix);
+      totemMesh.setMatrixAt(i, dummy.matrix);
+    });
+    platMesh.instanceMatrix.needsUpdate = true;
+    totemMesh.instanceMatrix.needsUpdate = true;
+    baseGroups.stops.add(platMesh, totemMesh);
+  }
+
+  if (shelterStops.length > 0) {
+    // 3. Steel shelter canopy + 4 vertical posts
+    const steelGeo = mergeBoxes([
+      [3.90, 0.12, 1.65, 0.0, 2.55, -0.05],   // Canopy roof
+      [0.10, 2.40, 0.10, -1.82, 1.35, -0.78], // Rear-left post
+      [0.10, 2.40, 0.10,  1.82, 1.35, -0.78], // Rear-right post
+      [0.10, 2.40, 0.10, -1.82, 1.35,  0.65], // Front-left side post
+      [0.10, 2.40, 0.10,  1.82, 1.35,  0.65], // Front-right side post
+    ]);
+    const steelMesh = new THREE.InstancedMesh(steelGeo, new THREE.MeshLambertMaterial({ color: 0x334155 }), shelterStops.length);
+
+    // 4. Translucent glass back + side windbreak walls
+    const glassGeo = mergeBoxes([
+      [3.56, 2.22, 0.05,  0.0,  1.32, -0.78], // Back glass panel
+      [0.05, 2.22, 1.36, -1.82, 1.32, -0.06], // Left glass windbreak
+      [0.05, 2.22, 1.36,  1.82, 1.32, -0.06], // Right glass windbreak
+    ]);
+    const glassMesh = new THREE.InstancedMesh(
+      glassGeo,
+      new THREE.MeshLambertMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42, side: THREE.DoubleSide }),
+      shelterStops.length
+    );
+
+    // 5. Wooden bench inside shelter
+    const benchGeo = mergeBoxes([
+      [2.45, 0.10, 0.46, 0.0, 0.62, -0.46],
+      [0.10, 0.46, 0.40, -0.95, 0.38, -0.46],
+      [0.10, 0.46, 0.40,  0.95, 0.38, -0.46],
+    ]);
+    const benchMesh = new THREE.InstancedMesh(benchGeo, new THREE.MeshLambertMaterial({ color: 0xb45309 }), shelterStops.length);
+
+    shelterStops.forEach((st, i) => {
+      dummy.position.set(st.pos[0], st.pos[1], st.pos[2]);
+      dummy.rotation.set(0, st.rot_y || 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      steelMesh.setMatrixAt(i, dummy.matrix);
+      glassMesh.setMatrixAt(i, dummy.matrix);
+      benchMesh.setMatrixAt(i, dummy.matrix);
+    });
+    steelMesh.instanceMatrix.needsUpdate = true;
+    glassMesh.instanceMatrix.needsUpdate = true;
+    benchMesh.instanceMatrix.needsUpdate = true;
+    baseGroups.stops.add(steelMesh, glassMesh, benchMesh);
+  }
+
+  // Real operating Metro M1 stations ONLY (0 planned/proposed stations!)
+  if (metro.length > 0) {
+    const mm = new THREE.InstancedMesh(new THREE.ConeGeometry(16, 46, 5), new THREE.MeshLambertMaterial({ color: 0xef4444 }), metro.length);
+    metro.forEach((mt, i) => {
+      dummy.position.set(mt.pos[0], mt.pos[1] + 35, mt.pos[2]);
+      dummy.rotation.set(Math.PI, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      mm.setMatrixAt(i, dummy.matrix);
+    });
+    mm.instanceMatrix.needsUpdate = true;
+    baseGroups.stops.add(mm);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -850,6 +1073,9 @@ async function loadTile(tileInfo) {
     const ptkmPos = sliceTyped(tBuf, toc.ptkm_pos);
     if (ptkmPos.length > 0) { const m = makeTriMesh(ptkmPos, SHARED_MAT.ptkm, 2); m.visible = LAYER_STATE.ptkm; grp.add(m); layers.ptkm = m; }
 
+    const medPos = toc.median_pos ? sliceTyped(tBuf, toc.median_pos) : new Float32Array(0);
+    if (medPos.length > 0) { const m = makeTriMesh(medPos, SHARED_MAT.median, 2); m.visible = LAYER_STATE.medians; grp.add(m); layers.medians = m; }
+
     const footPos = sliceTyped(tBuf, toc.foot_pos), cycPos = sliceTyped(tBuf, toc.cycle_pos);
     if (footPos.length > 0 || cycPos.length > 0) {
       const pg = new THREE.Group();
@@ -859,23 +1085,27 @@ async function loadTile(tileInfo) {
     }
 
     const rdPos = sliceTyped(tBuf, toc.road_pos), rdCC = sliceTyped(tBuf, toc.road_cc);
+    const lmPos = toc.lane_mark_pos ? sliceTyped(tBuf, toc.lane_mark_pos) : new Float32Array(0);
     if (rdPos.length > 0) {
+      const rg = new THREE.Group();
       const rm = makeTriMesh(rdPos, SHARED_MAT.road, 4);
       fillRoadColors(rm.geometry, rdCC, currentMode);
-      rm.visible = LAYER_STATE.roads; grp.add(rm); layers.roads = { mesh: rm, cc: rdCC };
+      rg.add(rm);
+      if (lmPos.length > 0) rg.add(makeLineSegments(lmPos, SHARED_MAT.laneMark, 5));
+      rg.visible = LAYER_STATE.roads; grp.add(rg);
+      layers.roads = { group: rg, mesh: rm, cc: rdCC };
     }
 
     const inPos = sliceTyped(tBuf, toc.inter_pos);
     if (inPos.length > 0) { const im = makeTriMesh(inPos, SHARED_MAT.inter, 4); im.visible = LAYER_STATE.intersections; grp.add(im); layers.intersections = im; }
 
     const trPos = sliceTyped(tBuf, toc.tram_pos), rlPos = sliceTyped(tBuf, toc.rail_pos);
+    const slPos = toc.sleeper_pos ? sliceTyped(tBuf, toc.sleeper_pos) : new Float32Array(0);
     if (trPos.length > 0) {
       const tg = new THREE.Group();
-      tg.add(makeTriMesh(trPos, SHARED_MAT.tram, 6));
-      if (rlPos.length > 0) {
-        const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rlPos, 3));
-        const rl = new THREE.LineSegments(rg, SHARED_MAT.rail); rl.renderOrder = 7; tg.add(rl);
-      }
+      tg.add(makeTriMesh(trPos, SHARED_MAT.tramBallast, 6));
+      if (slPos.length > 0) tg.add(makeLineSegments(slPos, SHARED_MAT.sleeper, 7));
+      if (rlPos.length > 0) tg.add(makeLineSegments(rlPos, SHARED_MAT.rail, 7));
       tg.visible = LAYER_STATE.trams; grp.add(tg); layers.trams = tg;
     }
 
@@ -917,7 +1147,6 @@ function updateRTreeStreaming() {
     const visibleTiles = rtreeSearchBBox(INDEX.rtree, computeCameraGroundBBox());
     const tx = controls.target.x, tz = controls.target.z;
     visibleTiles.sort((a, b) => Math.hypot(0.5*(a.bbox[0]+a.bbox[2])-tx, 0.5*(a.bbox[1]+a.bbox[3])-tz) - Math.hypot(0.5*(b.bbox[0]+b.bbox[2])-tx, 0.5*(b.bbox[1]+b.bbox[3])-tz));
-    // Cap simultaneous visible tiles on mobile so GPU never stalls
     const capped = IS_MOBILE ? visibleTiles.slice(0, MAX_CACHED_TILES) : visibleTiles;
     const now = performance.now();
     for (const t of capped) {
@@ -948,11 +1177,11 @@ function recolorTile(entry, mode) {
 function updatePerfHud() {
   if (!INDEX) return;
   document.getElementById('pf-tiles').textContent = `${currentVisibleTileIds.size} wid. / ${tileCache.size} w cache / ${INDEX.meta.tile_count}`;
-  document.getElementById('pf-lod').textContent = isDetailMode ? 'Detal R-Tree' : 'Przegląd dzielnicy';
+  document.getElementById('pf-lod').textContent = isDetailMode ? 'Detal R-Tree (pasy & tory)' : 'Przegląd dzielnicy';
 }
 
 // ---------------------------------------------------------------------------
-// O(log N) R-Tree Ray Picking
+// O(log N) R-Tree Ray Picking (+ Stops & Trees AABB)
 // ---------------------------------------------------------------------------
 const _raycaster = new THREE.Raycaster();
 const _ptr = new THREE.Vector2();
@@ -986,7 +1215,12 @@ function pickViaRTree(clientX, clientY) {
       const t = rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, mt.pos[0]-24, mt.pos[2]-24, mt.pos[0]+24, mt.pos[2]+24, mt.pos[1], mt.pos[1]+65);
       if (t >= 0 && (!best || t < best.t)) best = { t, kind: 'metro', data: mt };
     }
+    for (const st of INDEX.stops) {
+      const t = rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, st.pos[0]-4.2, st.pos[2]-4.2, st.pos[0]+4.2, st.pos[2]+4.2, st.pos[1], st.pos[1]+3.4);
+      if (t >= 0 && (!best || t < best.t)) best = { t, kind: 'stop', data: st };
+    }
   }
+
   const hitTiles = rtreeSearchRay(INDEX.rtree, ox, oz, invDx, invDz);
   for (const ti of hitTiles) {
     const cached = tileCache.get(ti.id);
@@ -997,6 +1231,17 @@ function pickViaRTree(clientX, clientY) {
     if (LAYER_STATE.intersections) testAABBArray(cached.aabbs.i, 'inter', cached.meta.intersections, 1.2);
     if (LAYER_STATE.buildings && currentMode === 'transport' && !best) testAABBArray(cached.aabbs.b, 'bldg', cached.meta.buildings, 0);
   }
+
+  if (LAYER_STATE.trees && treeInstArr && INDEX.trees_meta) {
+    const nT = Math.floor(treeInstArr.length / 6);
+    for (let i = 0; i < nT; i++) {
+      const k = i * 6;
+      const x = treeInstArr[k], y = treeInstArr[k+1], z = treeInstArr[k+2], h = treeInstArr[k+3], r = treeInstArr[k+4] * 0.55;
+      const t = rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, x - r, z - r, x + r, z + r, y, y + h);
+      if (t >= 0 && (!best || t < best.t)) best = { t, kind: 'tree', data: INDEX.trees_meta[i] };
+    }
+  }
+
   if (!best && LAYER_STATE.water && waterAABBs) testAABBArray(waterAABBs, 'water', INDEX.water, 1.5);
 
   document.getElementById('pf-pick').textContent = `${(performance.now() - t0).toFixed(2)} ms (${hitTiles.length} liści)`;
@@ -1026,21 +1271,23 @@ function showDistrictSummary() {
   const m = INDEX.meta, c = m.counts;
   showInspector({
     id: 'Warszawa_Mokotow_FullDistrict_CityGML3',
-    module: 'core:CityModel (STR R-Tree)',
+    module: 'core:CityModel (OGC CityGML 3.0)',
     name: 'Mokotów — granice OT_ADMS_A',
     attrs: {
       'Jednostka ADMS': `Mokotów (${m.adms_unit.area_km2} km², ${m.adms_unit.vertices} pkt)`,
-      'Indeks przestrzenny': `STR R-Tree (${m.tile_count} kafli, limit cache: ${MAX_CACHED_TILES})`,
-      'Tryb CPU': 'Renderowanie na żądanie (0% CPU w spoczynku)',
+      'Indeks & CPU': `STR R-Tree (${m.tile_count} kafli, cache: ${MAX_CACHED_TILES}) • 0% CPU idle`,
       'Zakres NMT (Skarpa)': `${m.z_min_terrain} – ${m.z_max_terrain} m n.p.m.`,
-      'Budynki (OT_BUBD_A)': `${c.buildings.toLocaleString('pl-PL')} (100% BDOT10k)`,
-      'Jezdnie (OT_SKJZ_L)': `${c.streets} ulic / ${c.road_segments.toLocaleString('pl-PL')} wstęg`,
-      'Węzły (tran:Intersection)': `${c.intersections.toLocaleString('pl-PL')} skrzyżowań`,
-      'Torowiska (OT_SKTR_L)': `${c.tram_rail_segments} odcinków tramwaj/kolej`,
-      'Słownik OSM (timestamp)': `${c.osm_enriched_roads.toLocaleString('pl-PL')} odc. (${c.bus_lane_segments} buspasów)`,
-      'CityGML 3.0 (.gml.gz)': `${m.gml_gz_mb} MB`,
+      'Budynki (OT_BUBD_A)': `${c.buildings.toLocaleString('pl-PL')} (BDOT10k Master)`,
+      'Pasy ruchu (granularity=lane)': `${c.lane_traffic_spaces.toLocaleString('pl-PL')} pasów (${c.road_segments.toLocaleString('pl-PL')} odc., ${c.bus_lane_segments} buspasów)`,
+      'Pojedyncze tory (OSM∩SKTR)': `${c.individual_tracks} nitek (szyny + podkłady + podsypka)`,
+      'Drogi rowerowe / pasy zieleni': `${c.cycleways.toLocaleString('pl-PL')} DDR / ${c.green_medians} wysp PTKM∩PTTR`,
+      'Zieleń wysoka (OT_OIPR_P)': `${c.trees_total.toLocaleString('pl-PL')} drzew (${c.trees_monuments} pomników przyrody, ${c.trees_coniferous} iglastych)`,
+      'Pokrycie roślinne (PlantCover)': `${c.plant_covers} poligonów (PTLZ/PTTR/PTUT/KUSK)`,
+      'Wiaty LoD2 & Metro M1': `${c.transit_stops} przystanków (${c.stops_with_shelter} z wiatą) + ${c.metro_stations} stacji M1`,
+      'Odrzucone obiekty planowane': `${c.osm_planned_rejected} (proposed/construction — 0 fikcyjnego metra)`,
+      'CityGML 3.0 (.gml.gz)': `${m.gml_gz_mb} MB (0 błędów XSD)`,
     },
-    xml: `<core:CityModel gml:id="Warszawa_Mokotow_FullDistrict_CityGML3">\n  <!-- STR R-Tree: ${m.tile_count} leaf tiles -->\n  <!-- ${c.buildings} bldg:Building | ${c.road_segments} tran:Section -->\n</core:CityModel>`
+    xml: `<core:CityModel gml:id="Warszawa_Mokotow_FullDistrict_CityGML3">\n  <!-- ${c.buildings} bldg:Building | ${c.lane_traffic_spaces} lane TrafficSpaces -->\n  <!-- ${c.individual_tracks} single tracks | ${c.trees_total} veg:SolitaryVegetationObject -->\n  <!-- ${c.plant_covers} veg:PlantCover | ${c.transit_stops} frn:CityFurniture shelters -->\n</core:CityModel>`
   }, false);
 }
 
@@ -1064,6 +1311,8 @@ function applyLayerVisibility(key, vis) {
   LAYER_STATE[key] = vis;
   if (key === 'terrain') baseGroups.terrain.visible = vis;
   else if (key === 'border') baseGroups.border.visible = vis;
+  else if (key === 'plantcover') baseGroups.plantcover.visible = vis;
+  else if (key === 'trees') baseGroups.trees.visible = vis;
   else if (key === 'water') baseGroups.water.visible = vis;
   else if (key === 'stops') baseGroups.stops.visible = vis;
   else {
@@ -1094,7 +1343,9 @@ async function init() {
   const toc = INDEX.overview_toc, m = INDEX.meta;
   heightfield = sliceTyped(ovBuf, toc.heightfield);
   waterAABBs = sliceTyped(ovBuf, toc.water_aabb);
+  treeInstArr = toc.tree_inst ? sliceTyped(ovBuf, toc.tree_inst) : null;
 
+  // Terrain TINRelief (+0.00 m)
   const tPos = sliceTyped(ovBuf, toc.terrain_pos), tUv = sliceTyped(ovBuf, toc.terrain_uv), tIdx = sliceTyped(ovBuf, toc.terrain_idx);
   const tCol = new Float32Array(tPos.length), zSpan = Math.max(1, m.z_max_terrain - m.z_min_terrain);
   for (let i = 0; i < tPos.length; i += 3) {
@@ -1119,24 +1370,29 @@ async function init() {
   terrainMesh.receiveShadow = true; terrainMesh.renderOrder = 0;
   baseGroups.terrain.add(terrainMesh);
 
+  // District OT_ADMS_A Border
   const bPos = sliceTyped(ovBuf, toc.border_pos);
   const bGeom = new THREE.BufferGeometry(); bGeom.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
   const bLine = new THREE.Line(bGeom, new THREE.LineBasicMaterial({ color: 0x38bdf8 })); bLine.renderOrder = 10;
   baseGroups.border.add(bLine);
 
+  // Merged veg:PlantCover layers (Z + 0.015 m — only 3 draw calls total!)
+  if (toc.pc_grass_pos && toc.pc_grass_pos.count > 0) baseGroups.plantcover.add(makeTriMesh(sliceTyped(ovBuf, toc.pc_grass_pos), SHARED_MAT.pcGrass, 1));
+  if (toc.pc_park_pos && toc.pc_park_pos.count > 0) baseGroups.plantcover.add(makeTriMesh(sliceTyped(ovBuf, toc.pc_park_pos), SHARED_MAT.pcPark, 1));
+  if (toc.pc_forest_pos && toc.pc_forest_pos.count > 0) baseGroups.plantcover.add(makeTriMesh(sliceTyped(ovBuf, toc.pc_forest_pos), SHARED_MAT.pcForest, 1));
+
+  // WaterBodies
   const wPos = sliceTyped(ovBuf, toc.water_pos);
   if (wPos.length > 0) baseGroups.water.add(makeTriMesh(wPos, SHARED_MAT.water, 5));
 
+  // Overview Arterials, Individual Tracks, and Tall Buildings
   const ovRPos = sliceTyped(ovBuf, toc.ov_road_pos); ovRoadCC = sliceTyped(ovBuf, toc.ov_road_cc);
   if (ovRPos.length > 0) { ovRoadMesh = makeTriMesh(ovRPos, SHARED_MAT.road, 4); baseGroups.overview.add(ovRoadMesh); }
 
   ovTramGroup = new THREE.Group();
   const ovTPos = sliceTyped(ovBuf, toc.ov_tram_pos), ovRlPos = sliceTyped(ovBuf, toc.ov_rail_pos);
-  if (ovTPos.length > 0) ovTramGroup.add(makeTriMesh(ovTPos, SHARED_MAT.tram, 6));
-  if (ovRlPos.length > 0) {
-    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(ovRlPos, 3));
-    const rl = new THREE.LineSegments(rg, SHARED_MAT.rail); rl.renderOrder = 7; ovTramGroup.add(rl);
-  }
+  if (ovTPos.length > 0) ovTramGroup.add(makeTriMesh(ovTPos, SHARED_MAT.tramBallast, 6));
+  if (ovRlPos.length > 0) ovTramGroup.add(makeLineSegments(ovRlPos, SHARED_MAT.rail, 7));
   baseGroups.overview.add(ovTramGroup);
 
   const ovWPos = sliceTyped(ovBuf, toc.ov_wall_pos), ovRfPos = sliceTyped(ovBuf, toc.ov_roof_pos);
@@ -1148,18 +1404,13 @@ async function init() {
     baseGroups.overview.add(ovWallMesh, ovRoofMesh);
   }
 
-  const dummy = new THREE.Object3D();
-  if (INDEX.stops.length > 0) {
-    const sm = new THREE.InstancedMesh(new THREE.CylinderGeometry(2.2, 2.2, 9, 5), new THREE.MeshLambertMaterial({ color: 0xfacc15 }), INDEX.stops.length);
-    INDEX.stops.forEach((st, i) => { dummy.position.set(st.pos[0], st.pos[1] + 4.5, st.pos[2]); dummy.updateMatrix(); sm.setMatrixAt(i, dummy.matrix); });
-    sm.instanceMatrix.needsUpdate = true; baseGroups.stops.add(sm);
-  }
-  if (INDEX.metro.length > 0) {
-    const mm = new THREE.InstancedMesh(new THREE.ConeGeometry(16, 46, 5), new THREE.MeshLambertMaterial({ color: 0xef4444 }), INDEX.metro.length);
-    INDEX.metro.forEach((mt, i) => { dummy.position.set(mt.pos[0], mt.pos[1] + 35, mt.pos[2]); dummy.rotation.x = Math.PI; dummy.updateMatrix(); mm.setMatrixAt(i, dummy.matrix); });
-    mm.instanceMatrix.needsUpdate = true; baseGroups.stops.add(mm);
-  }
+  // Instanced BDOT10k Trees & Natural Monuments (4 draw calls for 5,201 trees!)
+  if (treeInstArr && treeInstArr.length > 0) buildInstancedTrees(treeInstArr);
 
+  // Instanced LoD2 Azimuth-Oriented Transit Shelters + 5 Active Metro M1 (6 draw calls total!)
+  buildInstancedTransitFurniture(INDEX.stops, INDEX.metro);
+
+  // R-Tree Leaf MBR Wireframes
   const boxMat = new THREE.LineBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.7 });
   for (const t of INDEX.tiles) {
     const [x0, z0, x1, z1] = t.bbox, y = 42;
@@ -1177,15 +1428,17 @@ async function init() {
     if (!e.target.value) return;
     const [ox, oz] = e.target.value.split(',').map(Number);
     closeDrawers();
-    flyTo([ox + 480, 420, oz + 620], [ox, 22, oz]);
+    flyTo([ox + 380, 320, oz + 480], [ox, 20, oz]);
   });
 
   const c = m.counts;
   const cntMap = {
     terrain: `${c.tin_triangles_gml} Δ`, border: `${m.adms_unit.vertices} pkt`,
-    ptkm: c.ptkm_plazas, paths: c.foot_cycle_paths, roads: c.road_segments,
-    intersections: c.intersections, trams: c.tram_rail_segments,
-    buildings: c.buildings, water: c.waterbodies, stops: `${c.transit_stops}+${c.metro_stations}M`,
+    plantcover: c.plant_covers, ptkm: c.ptkm_plazas, medians: c.green_medians,
+    paths: `${c.cycleways} DDR`, roads: `${c.lane_traffic_spaces} pas.`,
+    intersections: c.intersections, trams: `${c.individual_tracks} tor.`,
+    buildings: c.buildings, trees: `${c.trees_total} (${c.trees_monuments}★)`,
+    water: c.waterbodies, stops: `${c.transit_stops}+${c.metro_stations}M`,
   };
   const tree = document.getElementById('layer-tree');
   for (const l of LAYER_DEFS) {
@@ -1206,7 +1459,7 @@ async function init() {
 }
 
 // ---------------------------------------------------------------------------
-// Events (Touch-friendly tap detection + throttled mouse-only probe)
+// Events (Tap detection + Inspector for Buildings, Lanes, Tracks, Trees, Shelters)
 // ---------------------------------------------------------------------------
 let streamDebounce = null;
 controls.addEventListener('change', () => {
@@ -1246,17 +1499,18 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   } else if (hit.kind === 'road') {
     const r = hit.data;
     showInspector({
-      id: r[0], module: 'tran:Road / tran:Section (OT_SKJZ_L)', name: r[1],
+      id: r[0], module: 'tran:Road / tran:TrafficSpace (granularity="lane")', name: r[1],
       attrs: {
         'Master Geometry': 'BDOT10k OT_SKJZ_L (Z + 0.06 m)',
-        'Klasa drogi': r[2], 'Szerokość': `${r[4]} m`, 'Nawierzchnia': r[5],
-        'Przycięcie końców': `${r[15]} m`,
-        'Pasy (OSM)': r[6] || '—', 'Buspasy (OSM)': r[7] || 'brak',
+        'Klasa drogi': r[2], 'Szerokość przekroju': `${r[4]} m`, 'Nawierzchnia': r[5],
+        'Przycięcie na węzłach': `${r[15]} m`,
+        'Pasy ruchu (OSM)': r[6] || '—', 'Buspasy (bus:lanes)': r[7] || 'brak',
+        'Relacje skrętne (turn:lanes)': r[16] || '—',
         'Kierunkowość (OSM)': r[8] || 'dwukierunkowa', 'Max prędkość': r[9] ? `${r[9]} km/h` : '—',
         'Wersja BDOT10k': r[10] || '—', 'OSM timestamp': r[12] || '—',
-        'OSM nowszy': r[13] ? 'TAK' : 'NIE', 'Atrybuty z OSM': r[14] || 'brak',
+        'OSM nowszy': r[13] ? 'TAK' : 'NIE', 'Uzupełniono z OSM': r[14] || 'brak',
       },
-      xml: `<tran:Road gml:id="${r[0]}">\n  <gml:name>${r[1]}</gml:name>\n  <tran:class>${r[2]}</tran:class>\n</tran:Road>`
+      xml: `<tran:Road gml:id="${r[0]}">\n  <gml:name>${r[1]}</gml:name>\n  <tran:class>${r[2]}</tran:class>\n  <tran:section><tran:Section>\n    <tran:trafficSpace><tran:TrafficSpace>\n      <tran:granularity>lane</tran:granularity>\n    </tran:TrafficSpace></tran:trafficSpace>\n  </tran:Section></tran:section>\n</tran:Road>`
     }, true);
   } else if (hit.kind === 'inter') {
     const it = hit.data;
@@ -1268,9 +1522,44 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   } else if (hit.kind === 'tram') {
     const tr = hit.data;
     showInspector({
-      id: tr[0], module: 'tran:Railway (OT_SKTR_L Master)', name: tr[1],
-      attrs: { 'Typ': tr[2], 'Tory': tr[3], 'Trakcja': tr[4], 'Wersja BDOT10k': tr[5], 'Hierarchia Z': 'Z + 0.09 m' },
-      xml: `<tran:Railway gml:id="${tr[0]}"><gml:name>${tr[1]}</gml:name></tran:Railway>`
+      id: tr[0], module: 'tran:Railway / tran:TrafficSpace (Pojedyncza nitka)', name: tr[1],
+      attrs: {
+        'Typ toru': tr[2], 'Źródło geometrii': tr[3],
+        'OSM ID': tr[4] || '—', 'Wersja / bufor': tr[5] || '15 m OT_SKTR_L',
+        'Konstrukcja 3D': 'Podsypka (+0.09m) + podkłady (+0.105m) + podwójne szyny 1435 mm (+0.12m)',
+      },
+      xml: `<tran:TrafficSpace gml:id="${tr[0]}_TS">\n  <tran:function>${tr[2]}Track</tran:function>\n  <tran:granularity>lane</tran:granularity>\n</tran:TrafficSpace>`
+    }, true);
+  } else if (hit.kind === 'stop') {
+    const st = hit.data;
+    showInspector({
+      id: st.id, module: 'frn:CityFurniture (Wiata przystankowa LoD2)', name: st.name,
+      attrs: {
+        'Typ BDOT10k': st.kind,
+        'Nr słupka (ref)': st.ref || '—',
+        'Sieć (network)': st.network || 'ZTM Warszawa',
+        'OSM public_transport': st.public_transport || 'platform',
+        'Wiata (shelter)': st.shelter,
+        'Azymut wyrównania': `${st.az_deg}° (równolegle do ${st.corridor})`,
+        'Peron / zadaszenie': 'Podest +0.15 m | Wiata szklano-stalowa + ławka + słupek',
+        'Rzędna NMT': `${st.z} m n.p.m.`,
+        'EPSG:2180': `E ${st.e}, N ${st.n}`,
+      },
+      xml: `<frn:CityFurniture gml:id="${st.id}">\n  <gml:name>${st.name}</gml:name>\n  <frn:class>${st.has_shelter ? 'busShelter' : 'transitStopPole'}</frn:class>\n  <frn:function>${st.kind}</frn:function>\n</frn:CityFurniture>`
+    }, true);
+  } else if (hit.kind === 'tree') {
+    const t = hit.data;
+    showInspector({
+      id: t[0], module: 'veg:SolitaryVegetationObject (BDOT10k OT_OIPR_P)', name: t[1],
+      attrs: {
+        'Gatunek / korona': t[2] === 'coniferous' ? 'Iglaste (stożek)' : 'Liściaste (kulista)',
+        'Pomnik przyrody': t[3] ? 'TAK ★ (chroniony)' : 'Nie',
+        'Wysokość drzewa': `${t[4]} m`, 'Średnica korony': `${t[5]} m`,
+        'Źródło wysokości': t[6],
+        'Rzędna NMT': `${t[9]} m n.p.m.`,
+        'EPSG:2180': `E ${t[7]}, N ${t[8]}`,
+      },
+      xml: `<veg:SolitaryVegetationObject gml:id="${t[0]}">\n  <gml:name>${t[1]}</gml:name>\n  <veg:class>${t[3] ? 'naturalMonumentTree' : 'tree'}</veg:class>\n  <veg:species>${t[2]}</veg:species>\n  <veg:height uom="m">${t[4]}</veg:height>\n  <veg:crownDiameter uom="m">${t[5]}</veg:crownDiameter>\n</veg:SolitaryVegetationObject>`
     }, true);
   } else if (hit.kind === 'water') {
     const w = hit.data;
@@ -1282,16 +1571,21 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   } else if (hit.kind === 'metro') {
     const mt = hit.data;
     showInspector({
-      id: mt.id, module: 'frn:CityFurniture (Metro M1)', name: mt.name,
-      attrs: { 'Funkcja': 'Stacja Metra M1', 'Rzędna NMT': `${mt.z} m`, 'EPSG:2180': `E ${mt.e}, N ${mt.n}` },
-      xml: `<frn:CityFurniture gml:id="${mt.id}"><gml:name>${mt.name}</gml:name></frn:CityFurniture>`
+      id: mt.id, module: 'frn:CityFurniture (Metro M1 — czynne)', name: mt.name,
+      attrs: {
+        'Funkcja': 'Czynna stacja Metra M1 (proposed=* odfiltrowane)',
+        'Sieć (network)': mt.network || 'ZTM Warszawa',
+        'Rzędna NMT': `${mt.z} m n.p.m.`,
+        'EPSG:2180': `E ${mt.e}, N ${mt.n}`,
+      },
+      xml: `<frn:CityFurniture gml:id="${mt.id}"><gml:name>${mt.name}</gml:name><frn:class>metro_station</frn:class></frn:CityFurniture>`
     }, true);
   }
 });
 
 let lastProbe = 0;
 renderer.domElement.addEventListener('pointermove', (e) => {
-  if (e.pointerType === 'touch' || IS_MOBILE) return; // Save CPU/battery on touchscreens
+  if (e.pointerType === 'touch' || IS_MOBILE) return;
   const now = performance.now();
   if (now - lastProbe < 65 || !INDEX) return;
   lastProbe = now;
@@ -1321,12 +1615,12 @@ document.querySelectorAll('[data-cam]').forEach(btn => {
     const k = btn.dataset.cam;
     if (k === 'district') flyTo(IS_MOBILE ? [1800, 3400, 5600] : [1600, 2600, 4400], [0, 20, 0]);
     else if (k === 'sluzewiec') { const [x,z] = findOsiedle('Służewiec'); flyTo([x+450, 360, z+600], [x, 30, z]); }
-    else if (k === 'skarpa') { const [x,z] = findOsiedle('Królikarnia'); flyTo([x+680, 290, z+380], [x, 28, z]); }
+    else if (k === 'skarpa') { const [x,z] = findOsiedle('Królikarnia'); flyTo([x+520, 240, z+320], [x, 26, z]); }
     else if (k === 'sobieskiego') {
       const x = 639820 - INDEX.meta.center_e, z = -(482500 - INDEX.meta.center_n);
-      flyTo([x+340, 240, z+380], [x, 15, z]);
-    } else if (k === 'wilanowska') { const [x,z] = findOsiedle('Ksawerów'); flyTo([x+450, 320, z+540], [x, 28, z]); }
-    else if (k === 'czerniakow') { const [x,z] = findOsiedle('Sadyba'); flyTo([x+620, 320, z+500], [x+240, 12, z-120]); }
+      flyTo([x+220, 145, z+260], [x, 15, z]);
+    } else if (k === 'wilanowska') { const [x,z] = findOsiedle('Ksawerów'); flyTo([x+360, 260, z+440], [x, 28, z]); }
+    else if (k === 'czerniakow') { const [x,z] = findOsiedle('Sadyba'); flyTo([x+520, 280, z+420], [x+240, 12, z-120]); }
   });
 });
 
