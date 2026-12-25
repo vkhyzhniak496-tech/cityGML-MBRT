@@ -1,0 +1,21 @@
+{
+  "source": "BDOT10k OT_ADMS_A",
+  "nazwa": "Mokotów",
+  "lokalnyId": "38F62224-BC20-F520-E053-CA2BA8C0BE14",
+  "wersja": "2025-06-01T12:00:00",
+  "crs": "EPSG:2180",
+  "mokotow_bounds": [
+    635427.55,
+    479495.69,
+    643825.05,
+    485660.13
+  ],
+  "active_corridor_bounds": [
+    635427.55,
+    479495.69,
+    643825.05,
+    485660.13
+  ],
+  "area_km2": 35.39,
+  "vertex_count": 1209
+}

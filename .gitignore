@@ -1,0 +1,16 @@
+# Local environment & raw heavy source archives (>50 MB GitHub limit)
+.venv/
+__pycache__/
+*.part
+data/*.asc
+data/1465_GML.zip
+data/external/*.asc
+data/external/*.json
+data/external/*.jpg
+data/external/*.xml
+data/external/*.txt
+output/warszawa_mokotow_citygml3.gml
+viewer/mokotow_mesh.bin
+viewer/mokotow_meta.json
+viewer/scene_data.json
+viewer/ortho_bbox.jpg

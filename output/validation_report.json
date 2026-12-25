@@ -1,0 +1,23 @@
+{
+  "file": "warszawa_mokotow_citygml3.gml",
+  "file_size_kb": 123624.5,
+  "standard": "OGC CityGML 3.0 (GML 3.2 Encoding)",
+  "valid": true,
+  "xml_well_formed": true,
+  "xsd_elements_sequence_checked": 141515,
+  "unique_gml_ids": 350827,
+  "xlink_hrefs_verified": 176418,
+  "linear_rings_3d_checked": 195809,
+  "vertices_3d_checked": 1264227,
+  "city_object_members": {
+    "dem:ReliefFeature": 1,
+    "bldg:Building": 13406,
+    "tran:Road": 750,
+    "tran:Railway": 1,
+    "tran:Square": 528,
+    "wtr:WaterBody": 62,
+    "frn:CityFurniture": 514
+  },
+  "errors": [],
+  "warnings": []
+}

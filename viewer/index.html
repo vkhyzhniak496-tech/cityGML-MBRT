@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dzielnica Mokotów (OT_ADMS_A) — Model 3D CityGML 3.0 (R-Tree / GitHub Pages)</title>
+<style>
+  :root {
+    --bg: #080d16;
+    --panel: rgba(13, 20, 33, 0.88);
+    --panel-border: rgba(148, 163, 184, 0.22);
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --ok: #22c55e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+  }
+  #canvas-wrap { position: fixed; inset: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  .glass {
+    background: var(--panel);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+  }
+
+  #topbar {
+    position: fixed; top: 10px; left: 10px; right: 10px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 14px; gap: 10px; z-index: 20;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-badge {
+    background: linear-gradient(135deg, #0284c7, #2563eb);
+    color: #fff; font-weight: 700; font-size: 11px; letter-spacing: 0.05em;
+    padding: 4px 8px; border-radius: 6px; white-space: nowrap;
+  }
+  .eco-badge {
+    background: rgba(34, 197, 94, 0.16); color: #86efac;
+    border: 1px solid rgba(34, 197, 94, 0.35);
+    font-size: 10.5px; font-weight: 600; padding: 3px 7px; border-radius: 6px; white-space: nowrap;
+  }
+  .brand h1 { font-size: 14.5px; font-weight: 650; }
+  .brand .sub { font-size: 11px; color: var(--muted); }
+  .top-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .btn {
+    background: rgba(30, 41, 59, 0.85); color: var(--text);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    padding: 5px 9px; border-radius: 7px; font-size: 11.5px;
+    cursor: pointer; transition: all 0.15s; text-decoration: none;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .btn:hover { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); color: #fff; }
+  .btn.active { background: rgba(56, 189, 248, 0.28); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.primary { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: #0369a1; }
+
+  #left-panel {
+    position: fixed; top: 70px; left: 10px; bottom: 48px; width: 308px;
+    display: flex; flex-direction: column; overflow: hidden; z-index: 15;
+  }
+  .panel-scroll { overflow-y: auto; padding: 11px 13px; flex: 1; }
+  .panel-scroll::-webkit-scrollbar { width: 5px; }
+  .panel-scroll::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.3); border-radius: 4px; }
+
+  .sec-title {
+    font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--accent); margin: 11px 0 6px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .sec-title:first-child { margin-top: 2px; }
+
+  .perf-box {
+    background: rgba(2, 6, 23, 0.65); border: 1px solid rgba(34, 197, 94, 0.28);
+    border-radius: 8px; padding: 7px 9px; font-size: 11px; line-height: 1.5; color: var(--muted);
+  }
+  .perf-box strong { color: #86efac; font-variant-numeric: tabular-nums; }
+
+  .layer-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 5px; border-radius: 6px; cursor: pointer;
+  }
+  .layer-row:hover { background: rgba(255,255,255,0.05); }
+  .layer-row label { display: flex; align-items: center; gap: 7px; cursor: pointer; flex: 1; }
+  .swatch { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+  .count-pill {
+    font-size: 10px; color: var(--muted);
+    background: rgba(148,163,184,0.14); padding: 1px 6px; border-radius: 10px; white-space: nowrap;
+  }
+  .mod-tag { font-family: ui-monospace, Consolas, monospace; font-size: 9.8px; color: #7dd3fc; }
+  .z-tag { font-family: ui-monospace, Consolas, monospace; font-size: 9.5px; color: #86efac; margin-left: 4px; }
+
+  .seg-group { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; margin-bottom: 5px; }
+  .seg-btn {
+    background: rgba(30,41,59,0.7); border: 1px solid rgba(148,163,184,0.2);
+    color: var(--muted); padding: 5px 6px; border-radius: 6px;
+    font-size: 11px; cursor: pointer; text-align: center;
+  }
+  .seg-btn:hover { color: #fff; border-color: rgba(148,163,184,0.45); }
+  .seg-btn.active { background: rgba(56,189,248,0.24); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+  select {
+    width: 100%; background: rgba(15, 23, 42, 0.92); color: var(--text);
+    border: 1px solid rgba(148,163,184,0.3); border-radius: 7px;
+    padding: 6px 8px; font-size: 12px; cursor: pointer; margin-bottom: 6px;
+  }
+
+  .slider-row { margin: 7px 0; }
+  .slider-row .sl-head { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 2px; color: var(--muted); }
+  .slider-row .sl-head span:last-child { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+  .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .preset-btn {
+    background: rgba(30,41,59,0.65); border: 1px solid rgba(148,163,184,0.18);
+    color: var(--text); padding: 5px 6px; border-radius: 6px; font-size: 10.8px;
+    cursor: pointer; text-align: left;
+  }
+  .preset-btn:hover { background: rgba(56,189,248,0.2); border-color: var(--accent); }
+
+  .legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 6px; margin-top: 4px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 10.8px; color: var(--muted); }
+
+  #right-panel {
+    position: fixed; top: 70px; right: 10px; width: 342px; max-height: calc(100vh - 122px);
+    display: flex; flex-direction: column; overflow: hidden; z-index: 15;
+  }
+  .insp-header {
+    padding: 11px 13px; border-bottom: 1px solid var(--panel-border);
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+  }
+  .insp-module {
+    display: inline-block; font-family: ui-monospace, Consolas, monospace;
+    font-size: 10.5px; padding: 2px 7px; border-radius: 5px;
+    background: rgba(56,189,248,0.18); color: #7dd3fc; margin-bottom: 4px;
+  }
+  .insp-title { font-size: 13.8px; font-weight: 650; line-height: 1.25; }
+  .insp-id { font-family: ui-monospace, Consolas, monospace; font-size: 10.8px; color: var(--muted); margin-top: 2px; }
+  .close-btn {
+    background: none; border: none; color: var(--muted); font-size: 18px;
+    cursor: pointer; line-height: 1; padding: 2px 5px; border-radius: 4px;
+  }
+  .close-btn:hover { color: #fff; background: rgba(255,255,255,0.08); }
+
+  .kv-table { width: 100%; border-collapse: collapse; margin-bottom: 9px; }
+  .kv-table tr { border-bottom: 1px solid rgba(148,163,184,0.1); }
+  .kv-table td { padding: 3.5px 2px; vertical-align: top; font-size: 11.8px; }
+  .kv-table td:first-child { color: var(--muted); width: 45%; padding-right: 6px; }
+  .kv-table td:last-child { color: var(--text); font-weight: 500; word-break: break-word; }
+
+  .xml-box {
+    background: rgba(2, 6, 23, 0.8); border: 1px solid rgba(148,163,184,0.18);
+    border-radius: 8px; padding: 7px 9px; font-family: ui-monospace, Consolas, monospace;
+    font-size: 10.2px; line-height: 1.42; color: #a5f3fc;
+    overflow-x: auto; white-space: pre; max-height: 200px; overflow-y: auto;
+  }
+
+  #statusbar {
+    position: fixed; bottom: 8px; left: 10px; right: 10px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 13px; font-size: 11.2px; color: var(--muted); z-index: 20;
+    gap: 10px; flex-wrap: wrap;
+  }
+  #statusbar strong { color: var(--text); font-variant-numeric: tabular-nums; }
+  .status-pills { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+
+  #loader {
+    position: fixed; inset: 0; background: #080d16; z-index: 100;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    transition: opacity 0.3s ease;
+  }
+  .spinner {
+    width: 36px; height: 36px; border: 3px solid rgba(56,189,248,0.2);
+    border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #compass {
+    position: fixed; bottom: 52px; right: 364px; width: 44px; height: 44px;
+    border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    z-index: 14; pointer-events: none;
+  }
+  #compass-needle {
+    font-weight: 800; font-size: 10.5px; color: #f43f5e;
+    display: flex; flex-direction: column; align-items: center; line-height: 1;
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+
+<div id="loader">
+  <div class="spinner"></div>
+  <div style="font-size:14.5px;font-weight:650;">Ładowanie indeksu STR R-Tree (Mokotów CityGML 3.0)…</div>
+  <div style="font-size:12px;color:#94a3b8;">Tryb energooszczędny • Streaming kafelków • GitHub Pages Ready</div>
+</div>
+
+<div id="canvas-wrap"></div>
+
+<header id="topbar" class="glass">
+  <div class="brand">
+    <span class="brand-badge">OGC CityGML 3.0</span>
+    <span class="eco-badge">R-Tree • 0% CPU idle</span>
+    <div>
+      <h1>Dzielnica Mokotów (OT_ADMS_A: 35,39 km²) — Zabudowa i Ciągi Komunikacyjne 3D</h1>
+      <div class="sub">Master: BDOT10k • GUGiK NMT/NMPT/Orto • Słownik OSM • Kafelki STR R-Tree (GitHub Pages)</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <button class="btn active" data-mode="urban">🏙 Zabudowa + Komunikacja</button>
+    <button class="btn" data-mode="transport">🚦 Analiza komunikacji</button>
+    <button class="btn" data-mode="semantic">📐 Semantyka CityGML 3.0</button>
+    <button class="btn" data-mode="height">⛰ Skarpa + Wysokości</button>
+    <a class="btn primary" href="./data/warszawa_mokotow_citygml3.gml.gz" download="warszawa_mokotow_citygml3.gml.gz">⬇ CityGML 3.0 (.gml.gz)</a>
+  </div>
+</header>
+
+<aside id="left-panel" class="glass">
+  <div class="panel-scroll">
+    <div class="sec-title"><span>Wydajność CPU &amp; R-Drzewo</span></div>
+    <div class="perf-box">
+      <div>Render: <strong id="pf-render">Na żądanie (uśpiony — 0% CPU)</strong></div>
+      <div>R-Tree kafle: <strong id="pf-tiles">0 wid. / 0 w cache / 36</strong></div>
+      <div>Poziom LOD: <strong id="pf-lod">Przegląd dzielnicy</strong></div>
+      <div>Picking R-Tree: <strong id="pf-pick">—</strong> | Draw calls: <strong id="pf-dc">—</strong></div>
+    </div>
+
+    <div class="sec-title"><span>Przejdź do osiedla (OT_ADMS_A)</span></div>
+    <select id="osiedle-select"><option value="">— Wybierz osiedle Mokotowa —</option></select>
+
+    <div class="preset-grid" style="margin-bottom:6px;">
+      <button class="preset-btn" data-cam="district">🗺 Cały Mokotów</button>
+      <button class="preset-btn" data-cam="sluzewiec">🏢 Służewiec (Mordor)</button>
+      <button class="preset-btn" data-cam="skarpa">⛰ Skarpa &amp; Królikarnia</button>
+      <button class="preset-btn" data-cam="sobieskiego">🚊 Węzeł Sobieskiego</button>
+      <button class="preset-btn" data-cam="wilanowska">🚇 Metro Wilanowska</button>
+      <button class="preset-btn" data-cam="czerniakow">💧 Jeziorko Czerniak.</button>
+    </div>
+
+    <div class="sec-title"><span>Podkład terenu (dem:TINRelief)</span></div>
+    <div class="seg-group">
+      <button class="seg-btn active" data-terrain="ortho">Ortofotomapa</button>
+      <button class="seg-btn" data-terrain="hypso">Hipsometria</button>
+      <button class="seg-btn" data-terrain="clay">Cieniowany</button>
+      <button class="seg-btn" data-terrain="wire">Siatka TIN</button>
+    </div>
+
+    <div class="sec-title"><span>Warstwy CityGML 3.0 (Hierarchia Z)</span></div>
+    <div id="layer-tree"></div>
+
+    <div class="sec-title"><span>Optymalizacja &amp; Scena</span></div>
+    <div class="layer-row" style="margin-bottom:4px;">
+      <label><input type="checkbox" id="chk-rtree-boxes" /><span>Pokaż ramki liści R-Drzewa (MBR)</span></label>
+    </div>
+    <div class="layer-row" style="margin-bottom:4px;">
+      <label><input type="checkbox" id="chk-shadows" /><span>Cienie dynamiczne (wył. = mniej CPU/GPU)</span></label>
+    </div>
+    <div class="slider-row">
+      <div class="sl-head"><span>Przewyższenie NMT (Skarpa)</span><span id="val-exag">1.50×</span></div>
+      <input type="range" id="sl-exag" min="1" max="5" step="0.25" value="1.5" />
+    </div>
+    <div class="slider-row">
+      <div class="sl-head"><span>Przezroczystość budynków</span><span id="val-bopa">100%</span></div>
+      <input type="range" id="sl-bopa" min="0.15" max="1" step="0.05" value="1" />
+    </div>
+
+    <div class="sec-title"><span>Legenda zabudowy (OT_BUBD_A)</span></div>
+    <div class="legend-grid" id="legend-bldg"></div>
+
+    <div class="sec-title"><span>Legenda dróg (tryb komunikacji)</span></div>
+    <div class="legend-grid" id="legend-road"></div>
+  </div>
+</aside>
+
+<aside id="right-panel" class="glass">
+  <div class="insp-header">
+    <div>
+      <div class="insp-module" id="insp-module">core:CityModel</div>
+      <div class="insp-title" id="insp-title">Dzielnica Mokotów (OT_ADMS_A)</div>
+      <div class="insp-id" id="insp-id">Przybliż na dowolne osiedle i kliknij obiekt 3D</div>
+    </div>
+    <button class="close-btn" id="insp-reset" title="Podsumowanie dzielnicy">↺</button>
+  </div>
+  <div class="panel-scroll" id="insp-body"></div>
+</aside>
+
+<div id="compass" class="glass">
+  <div id="compass-needle"><span>▲</span><span>N</span></div>
+</div>
+
+<footer id="statusbar" class="glass">
+  <div class="status-pills">
+    <span>Kursor EPSG:2180: <strong id="st-coords">—</strong></span>
+    <span>NMT (analitycznie): <strong id="st-elev">—</strong></span>
+  </div>
+  <div class="status-pills">
+    <span>Z-stack: <strong>NMT 0.00 | PTKM +0.03 | SKJZ +0.06 | SKTR +0.09 m</strong></span>
+  </div>
+</footer>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const BLDG_PALETTE = [
+  { key: 'residential', hex: 0xeab308, label: 'Mieszkalne' },
+  { key: 'office',      hex: 0x3b82f6, label: 'Biurowe' },
+  { key: 'commercial',  hex: 0xa855f7, label: 'Handlowo-usług.' },
+  { key: 'hospital',    hex: 0xef4444, label: 'Szpitale / Zdr.' },
+  { key: 'education',   hex: 0xec4899, label: 'Oświata / Kult.' },
+  { key: 'hotel',       hex: 0xf97316, label: 'Hotele' },
+  { key: 'industrial',  hex: 0x6366f1, label: 'Przemysł / Mag.' },
+  { key: 'utility',     hex: 0x06b6d4, label: 'Energet. / Tech.' },
+  { key: 'garage',      hex: 0x64748b, label: 'Garaże' },
+  { key: 'outbuilding', hex: 0x84cc16, label: 'Gospodarcze' },
+];
+
+const ROAD_PALETTE = [
+  { hex: 0xef4444, label: 'Klasa S / GP' },
+  { hex: 0xf97316, label: 'Klasa G (główna)' },
+  { hex: 0xeab308, label: 'Klasa Z (zbiorcza)' },
+  { hex: 0x64748b, label: 'Klasa L (lokalna)' },
+  { hex: 0x475569, label: 'Klasa D / wewn.' },
+  { hex: 0x06b6d4, label: 'Odcinek z Buspasem' },
+];
+
+const LAYER_STATE = {
+  terrain: true, border: true, ptkm: true, paths: false,
+  roads: true, intersections: true, trams: true, buildings: true,
+  water: true, stops: true,
+};
+
+const LAYER_DEFS = [
+  { key: 'terrain',       label: 'Teren NMT + Orto',         mod: 'dem:TINRelief',        z: '+0.00m', color: '#64748b' },
+  { key: 'border',        label: 'Granica OT_ADMS_A Mokotów',mod: 'OT_ADMS_A',            z: 'ADMS',   color: '#38bdf8' },
+  { key: 'ptkm',          label: 'Tereny kom. (OT_PTKM_A)',  mod: 'tran:Square',          z: '+0.03m', color: '#94a3b8' },
+  { key: 'paths',         label: 'Ciągi piesze/row. (SKRP)', mod: 'tran:AuxTrafficSpace', z: '+0.045m',color: '#ea580c' },
+  { key: 'roads',         label: 'Jezdnie (OT_SKJZ_L)',      mod: 'tran:Road/Section',    z: '+0.06m', color: '#475569' },
+  { key: 'intersections', label: 'Węzły drogowe (przycięte)',mod: 'tran:Intersection',    z: '+0.06m', color: '#38bdf8' },
+  { key: 'trams',         label: 'Torowiska (OT_SKTR_L)',    mod: 'tran:Railway',         z: '+0.09m', color: '#22c55e' },
+  { key: 'buildings',     label: 'Budynki 3D (OT_BUBD_A)',   mod: 'bldg:Building',        z: 'NMPT',   color: '#eab308' },
+  { key: 'water',         label: 'Wody (Wisła, Czerniak.)',  mod: 'wtr:WaterBody',        z: 'NMT',    color: '#0284c7' },
+  { key: 'stops',         label: 'Przystanki + Metro M1',    mod: 'frn:CityFurniture',    z: 'NMT',    color: '#facc15' },
+];
+
+const legB = document.getElementById('legend-bldg');
+for (const c of BLDG_PALETTE) legB.innerHTML += `<div class="legend-item"><span class="swatch" style="background:#${c.hex.toString(16).padStart(6,'0')}"></span><span>${c.label}</span></div>`;
+const legR = document.getElementById('legend-road');
+for (const c of ROAD_PALETTE) legR.innerHTML += `<div class="legend-item"><span class="swatch" style="background:#${c.hex.toString(16).padStart(6,'0')}"></span><span>${c.label}</span></div>`;
+
+// ---------------------------------------------------------------------------
+// Low-CPU Three.js Renderer (pixelRatio <= 1.5, MeshLambertMaterial, On-Demand Render!)
+// ---------------------------------------------------------------------------
+const wrap = document.getElementById('canvas-wrap');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = false; // Off by default for ultra-low CPU/GPU; toggleable!
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.type = THREE.BasicShadowMap;
+wrap.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1220);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 4.0, 26000);
+camera.position.set(1600, 2600, 4400);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = false; // Zero residual damping spin -> instant 0% CPU when mouse released!
+controls.maxPolarAngle = Math.PI / 2 - 0.02;
+controls.minDistance = 60;
+controls.maxDistance = 12000;
+controls.target.set(0, 20, 0);
+
+const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 0.95);
+scene.add(hemiLight);
+const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+sunLight.position.set(2200, 3600, 1800);
+sunLight.shadow.mapSize.set(1024, 1024);
+sunLight.shadow.camera.near = 200; sunLight.shadow.camera.far = 11000;
+const sc = 4200;
+sunLight.shadow.camera.left = -sc; sunLight.shadow.camera.right = sc;
+sunLight.shadow.camera.top = sc; sunLight.shadow.camera.bottom = -sc;
+scene.add(sunLight);
+const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.35);
+fillLight.position.set(-2800, 1600, -2400);
+scene.add(fillLight);
+
+const worldRoot = new THREE.Group();
+worldRoot.scale.y = 1.5;
+scene.add(worldRoot);
+
+// Shared Lightweight Materials (reused across all 36 R-Tree tiles -> minimal shader switches!)
+const SHARED_MAT = {
+  ptkm: new THREE.MeshLambertMaterial({
+    color: 0x64748b, transparent: true, opacity: 0.48, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  }),
+  foot: new THREE.MeshLambertMaterial({
+    color: 0xcbd5e1, transparent: true, opacity: 0.72, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -1.5,
+  }),
+  cycle: new THREE.MeshLambertMaterial({
+    color: 0xc2410c, transparent: true, opacity: 0.85, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -1.5,
+  }),
+  road: new THREE.MeshLambertMaterial({
+    vertexColors: true, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  }),
+  inter: new THREE.MeshLambertMaterial({
+    color: 0x3b495e, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2.1, polygonOffsetUnits: -2.1,
+  }),
+  tram: new THREE.MeshLambertMaterial({
+    color: 0x16a34a, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+  }),
+  rail: new THREE.LineBasicMaterial({ color: 0xf1f5f9 }),
+  bldgWall: new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 1.0, side: THREE.DoubleSide }),
+  bldgRoof: new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 1.0, side: THREE.DoubleSide }),
+  water: new THREE.MeshLambertMaterial({
+    color: 0x0284c7, transparent: true, opacity: 0.88, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -1.5,
+  }),
+};
+
+// Scene Groups
+const baseGroups = {
+  terrain: new THREE.Group(),
+  border: new THREE.Group(),
+  water: new THREE.Group(),
+  stops: new THREE.Group(),
+  overview: new THREE.Group(),
+  rtreeBoxes: new THREE.Group(),
+  tilesRoot: new THREE.Group(),
+};
+baseGroups.rtreeBoxes.visible = false;
+for (const g of Object.values(baseGroups)) worldRoot.add(g);
+
+let INDEX = null;
+let heightfield = null;
+let terrainMesh = null, terrainMatOrtho, terrainMatHypso, terrainMatClay, terrainMatWire;
+let ovWallMesh = null, ovRoofMesh = null, ovRoadMesh = null, ovTramGroup = null;
+let ovWallCat, ovWallH, ovRoofCat, ovRoofH, ovRoadCC;
+let waterAABBs = null;
+let currentMode = 'urban';
+let currentExag = 1.5;
+
+// R-Tree Tile Streaming State (LRU Cache, max 18 tiles in RAM, max 4 concurrent fetches)
+const MAX_CACHED_TILES = 18;
+const MAX_CONCURRENT = 4;
+const DETAIL_DIST_THRESHOLD = 3600; // Stream full R-Tree tiles when camera distance < 3600 m
+const tileCache = new Map();        // tileId -> { id, bbox, group, layers, meta, aabbs, lastUsed, mode }
+const pendingFetches = new Set();
+let activeFetches = 0;
+let currentVisibleTileIds = new Set();
+let isDetailMode = false;
+
+// ---------------------------------------------------------------------------
+// On-Demand Render Scheduler (0% CPU when idle!)
+// ---------------------------------------------------------------------------
+let renderQueued = false;
+let idleTimer = null;
+let camAnim = null;
+const compassNeedle = document.getElementById('compass-needle');
+
+function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(renderFrame);
+}
+
+function renderFrame() {
+  renderQueued = false;
+  if (camAnim) {
+    camAnim.t = Math.min(1, camAnim.t + 0.06);
+    const s = 1 - Math.pow(1 - camAnim.t, 3);
+    camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, s);
+    controls.target.lerpVectors(camAnim.startTgt, camAnim.endTgt, s);
+    controls.update();
+    if (camAnim.t < 1) scheduleRender();
+    else { camAnim = null; updateRTreeStreaming(); }
+  }
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  compassNeedle.style.transform = `rotate(${-Math.atan2(dir.x, -dir.z)}rad)`;
+
+  renderer.render(scene, camera);
+  document.getElementById('pf-dc').textContent = renderer.info.render.calls;
+  document.getElementById('pf-render').textContent = 'Aktywna klatka…';
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    document.getElementById('pf-render').textContent = 'Uśpiony (0% CPU)';
+  }, 220);
+}
+
+// ---------------------------------------------------------------------------
+// STR R-Tree Spatial Query Functions (O(log N))
+// ---------------------------------------------------------------------------
+function bboxIntersects(a, b) {
+  return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
+}
+
+function rtreeSearchBBox(node, queryBBox, out = []) {
+  if (!node || !bboxIntersects(node.bbox, queryBBox)) return out;
+  if (node.leaf) {
+    if (node.tile) out.push(node.tile);
+    return out;
+  }
+  for (const ch of node.children) rtreeSearchBBox(ch, queryBBox, out);
+  return out;
+}
+
+// 2D Ray-AABB intersection (on XZ plane) for R-Tree traversal
+function rayIntersectsBBox2D(ox, oz, invDx, invDz, bbox) {
+  const tx1 = (bbox[0] - ox) * invDx, tx2 = (bbox[2] - ox) * invDx;
+  const tz1 = (bbox[1] - oz) * invDz, tz2 = (bbox[3] - oz) * invDz;
+  const tmin = Math.max(Math.min(tx1, tx2), Math.min(tz1, tz2));
+  const tmax = Math.min(Math.max(tx1, tx2), Math.max(tz1, tz2));
+  return tmax >= Math.max(0, tmin);
+}
+
+function rtreeSearchRay(node, ox, oz, invDx, invDz, out = []) {
+  if (!node || !rayIntersectsBBox2D(ox, oz, invDx, invDz, node.bbox)) return out;
+  if (node.leaf) {
+    if (node.tile) out.push(node.tile);
+    return out;
+  }
+  for (const ch of node.children) rtreeSearchRay(ch, ox, oz, invDx, invDz, out);
+  return out;
+}
+
+// Exact 3D Ray-AABB slab test -> returns distance t >= 0 or -1
+function rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, minX, minZ, maxX, maxZ, minY, maxY) {
+  const tx1 = (minX - ox) * invDx, tx2 = (maxX - ox) * invDx;
+  const ty1 = (minY - oy) * invDy, ty2 = (maxY - oy) * invDy;
+  const tz1 = (minZ - oz) * invDz, tz2 = (maxZ - oz) * invDz;
+  const tmin = Math.max(Math.min(tx1, tx2), Math.min(ty1, ty2), Math.min(tz1, tz2));
+  const tmax = Math.min(Math.max(tx1, tx2), Math.max(ty1, ty2), Math.max(tz1, tz2));
+  return (tmax >= Math.max(0, tmin)) ? Math.max(0, tmin) : -1;
+}
+
+// Compute camera ground frustum 2D bbox [minX, minZ, maxX, maxZ]
+const _ndcCorners = [
+  new THREE.Vector3(-1, -1, 0.5), new THREE.Vector3(1, -1, 0.5),
+  new THREE.Vector3(-1,  1, 0.5), new THREE.Vector3(1,  1, 0.5),
+  new THREE.Vector3( 0,  0, 0.5),
+];
+function computeCameraGroundBBox() {
+  camera.updateMatrixWorld();
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  const origin = camera.position;
+  const planeY = 20 * currentExag;
+  for (const c of _ndcCorners) {
+    const p = c.clone().unproject(camera).sub(origin).normalize();
+    let t = (p.y < -0.02) ? (planeY - origin.y) / p.y : 2600;
+    t = Math.max(20, Math.min(t, 4500));
+    const gx = origin.x + p.x * t;
+    const gz = origin.z + p.z * t;
+    if (gx < minX) minX = gx;
+    if (gx > maxX) maxX = gx;
+    if (gz < minZ) minZ = gz;
+    if (gz > maxZ) maxZ = gz;
+  }
+  // Always include controls.target neighborhood
+  const tx = controls.target.x, tz = controls.target.z;
+  return [Math.min(minX, tx - 300) - 180, Math.min(minZ, tz - 300) - 180, Math.max(maxX, tx + 300) + 180, Math.max(maxZ, tz + 300) + 180];
+}
+
+// ---------------------------------------------------------------------------
+// Analytic NMT Heightfield Lookup (0.005 ms — ZERO triangle raycasting!)
+// ---------------------------------------------------------------------------
+function sampleHeightfield(localX, localZ) {
+  if (!heightfield || !INDEX) return 90.0;
+  const hf = INDEX.heightfield;
+  const m = INDEX.meta;
+  const e = m.center_e + localX;
+  const n = m.center_n - localZ;
+  if (e < hf.e_min || e > hf.e_max || n < hf.n_min || n > hf.n_max) return null;
+  const u = (e - hf.e_min) / (hf.e_max - hf.e_min) * (hf.cols - 1);
+  const v = (n - hf.n_min) / (hf.n_max - hf.n_min) * (hf.rows - 1);
+  const c0 = Math.max(0, Math.min(hf.cols - 2, Math.floor(u)));
+  const r0 = Math.max(0, Math.min(hf.rows - 2, Math.floor(v)));
+  const tx = u - c0, ty = v - r0;
+  const i00 = r0 * hf.cols + c0;
+  const z00 = heightfield[i00], z10 = heightfield[i00 + 1];
+  const z01 = heightfield[i00 + hf.cols], z11 = heightfield[i00 + hf.cols + 1];
+  return (1 - tx) * (1 - ty) * z00 + tx * (1 - ty) * z10 + (1 - tx) * ty * z01 + tx * ty * z11;
+}
+
+// Fast analytic ray-heightfield intersection (4 Newton/secant steps -> ~0.01 ms!)
+function probeTerrainAnalytic(ray) {
+  if (!INDEX || !heightfield) return null;
+  const o = ray.origin, d = ray.direction;
+  if (d.y >= -0.005) return null;
+  let yPlane = (92 - INDEX.meta.z_ref) * currentExag;
+  for (let iter = 0; iter < 4; iter++) {
+    const t = (yPlane - o.y) / d.y;
+    if (t <= 0 || t > 18000) return null;
+    const x = o.x + d.x * t, z = o.z + d.z * t;
+    const zNmt = sampleHeightfield(x, z);
+    if (zNmt === null) return null;
+    yPlane = (zNmt - INDEX.meta.z_ref) * currentExag;
+    if (iter === 3) return { x, z, zNmt };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Helpers for Color & Mesh Building
+// ---------------------------------------------------------------------------
+function rampColor(t) {
+  const c = new THREE.Color();
+  if (t < 0.33) c.setRGB(0.16 + t * 0.45, 0.50 + t * 0.85, 0.36 - t * 0.2);
+  else if (t < 0.66) { const u = (t - 0.33) / 0.33; c.setRGB(0.31 + u * 0.56, 0.78 - u * 0.1, 0.29 - u * 0.14); }
+  else { const u = (t - 0.66) / 0.34; c.setRGB(0.87 + u * 0.09, 0.68 - u * 0.46, 0.15 + u * 0.1); }
+  return c;
+}
+
+function sliceTyped(buf, entry) {
+  const map = { float32: Float32Array, uint32: Uint32Array, uint16: Uint16Array, uint8: Uint8Array };
+  return new map[entry.dtype](buf, entry.offset, entry.count);
+}
+
+function makeTriMesh(posArr, mat, renderOrder, castShadow = false) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat);
+  m.renderOrder = renderOrder;
+  m.castShadow = castShadow;
+  m.receiveShadow = castShadow;
+  return m;
+}
+
+function fillBuildingColors(geom, ids, bldgs, isRoof, mode) {
+  const fCount = ids.length;
+  const col = new Float32Array(fCount * 9);
+  const tmp = new THREE.Color();
+  for (let f = 0; f < fCount; f++) {
+    const b = bldgs[ids[f]];
+    if (mode === 'semantic') tmp.setHex(isRoof ? 0xc2410c : 0xe2e8f0);
+    else if (mode === 'transport') tmp.setHex(isRoof ? 0x94a3b8 : 0xcbd5e1);
+    else if (mode === 'height') {
+      tmp.copy(rampColor(Math.min(1, b[5] / 60)));
+      if (isRoof) tmp.multiplyScalar(0.82);
+    } else {
+      tmp.setHex(BLDG_PALETTE[b[2]].hex);
+      if (isRoof) tmp.multiplyScalar(0.76);
+    }
+    const k = f * 9;
+    col[k]=tmp.r; col[k+1]=tmp.g; col[k+2]=tmp.b;
+    col[k+3]=tmp.r; col[k+4]=tmp.g; col[k+5]=tmp.b;
+    col[k+6]=tmp.r; col[k+7]=tmp.g; col[k+8]=tmp.b;
+  }
+  geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+
+function fillRoadColors(geom, ccArr, mode) {
+  const fCount = ccArr.length;
+  const col = new Float32Array(fCount * 9);
+  const tmp = new THREE.Color();
+  for (let f = 0; f < fCount; f++) {
+    const cc = ccArr[f];
+    if (mode === 'transport') tmp.setHex((ROAD_PALETTE[cc] || ROAD_PALETTE[4]).hex);
+    else if (mode === 'semantic') tmp.setHex(0x334155);
+    else tmp.setHex(cc <= 1 ? 0x1e293b : (cc === 5 ? 0x0891b2 : 0x334155));
+    const k = f * 9;
+    col[k]=tmp.r; col[k+1]=tmp.g; col[k+2]=tmp.b;
+    col[k+3]=tmp.r; col[k+4]=tmp.g; col[k+5]=tmp.b;
+    col[k+6]=tmp.r; col[k+7]=tmp.g; col[k+8]=tmp.b;
+  }
+  geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+
+function colorOverviewMeshes(mode) {
+  if (ovWallMesh && ovWallCat) {
+    const fc = ovWallCat.length, col = new Float32Array(fc * 9), tmp = new THREE.Color();
+    for (let f = 0; f < fc; f++) {
+      if (mode === 'semantic') tmp.setHex(0xe2e8f0);
+      else if (mode === 'transport') tmp.setHex(0xcbd5e1);
+      else if (mode === 'height') tmp.copy(rampColor(Math.min(1, ovWallH[f] / 60)));
+      else tmp.setHex(BLDG_PALETTE[ovWallCat[f]].hex);
+      const k = f * 9;
+      col[k]=tmp.r; col[k+1]=tmp.g; col[k+2]=tmp.b; col[k+3]=tmp.r; col[k+4]=tmp.g; col[k+5]=tmp.b; col[k+6]=tmp.r; col[k+7]=tmp.g; col[k+8]=tmp.b;
+    }
+    ovWallMesh.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  }
+  if (ovRoofMesh && ovRoofCat) {
+    const fc = ovRoofCat.length, col = new Float32Array(fc * 9), tmp = new THREE.Color();
+    for (let f = 0; f < fc; f++) {
+      if (mode === 'semantic') tmp.setHex(0xc2410c);
+      else if (mode === 'transport') tmp.setHex(0x94a3b8);
+      else if (mode === 'height') tmp.copy(rampColor(Math.min(1, ovRoofH[f] / 60))).multiplyScalar(0.82);
+      else tmp.setHex(BLDG_PALETTE[ovRoofCat[f]].hex).multiplyScalar(0.76);
+      const k = f * 9;
+      col[k]=tmp.r; col[k+1]=tmp.g; col[k+2]=tmp.b; col[k+3]=tmp.r; col[k+4]=tmp.g; col[k+5]=tmp.b; col[k+6]=tmp.r; col[k+7]=tmp.g; col[k+8]=tmp.b;
+    }
+    ovRoofMesh.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  }
+  if (ovRoadMesh && ovRoadCC) fillRoadColors(ovRoadMesh.geometry, ovRoadCC, mode);
+}
+
+// ---------------------------------------------------------------------------
+// R-Tree Leaf Tile Loader, Visibility Culler & LRU Evictor
+// ---------------------------------------------------------------------------
+async function loadTile(tileInfo) {
+  const tid = tileInfo.id;
+  if (tileCache.has(tid) || pendingFetches.has(tid)) return;
+  pendingFetches.add(tid);
+  activeFetches++;
+  try {
+    const [tMeta, tBuf] = await Promise.all([
+      fetch('./' + tileInfo.meta).then(r => r.json()),
+      fetch('./' + tileInfo.bin).then(r => r.arrayBuffer()),
+    ]);
+    const toc = tMeta.toc;
+    const grp = new THREE.Group();
+    const layers = {};
+
+    const wPos = sliceTyped(tBuf, toc.wall_pos), wIds = sliceTyped(tBuf, toc.wall_ids);
+    const rPos = sliceTyped(tBuf, toc.roof_pos), rIds = sliceTyped(tBuf, toc.roof_ids);
+    if (wPos.length > 0) {
+      const wg = new THREE.Group();
+      const wm = makeTriMesh(wPos, SHARED_MAT.bldgWall, 8, true);
+      const rm = makeTriMesh(rPos, SHARED_MAT.bldgRoof, 8, true);
+      fillBuildingColors(wm.geometry, wIds, tMeta.buildings, false, currentMode);
+      fillBuildingColors(rm.geometry, rIds, tMeta.buildings, true, currentMode);
+      wg.add(wm, rm);
+      wg.visible = LAYER_STATE.buildings;
+      grp.add(wg);
+      layers.buildings = { group: wg, wm, rm, wIds, rIds };
+    }
+
+    const ptkmPos = sliceTyped(tBuf, toc.ptkm_pos);
+    if (ptkmPos.length > 0) {
+      const m = makeTriMesh(ptkmPos, SHARED_MAT.ptkm, 2);
+      m.visible = LAYER_STATE.ptkm; grp.add(m); layers.ptkm = m;
+    }
+    const footPos = sliceTyped(tBuf, toc.foot_pos), cycPos = sliceTyped(tBuf, toc.cycle_pos);
+    if (footPos.length > 0 || cycPos.length > 0) {
+      const pg = new THREE.Group();
+      if (footPos.length > 0) pg.add(makeTriMesh(footPos, SHARED_MAT.foot, 3));
+      if (cycPos.length > 0) pg.add(makeTriMesh(cycPos, SHARED_MAT.cycle, 3));
+      pg.visible = LAYER_STATE.paths; grp.add(pg); layers.paths = pg;
+    }
+    const rdPos = sliceTyped(tBuf, toc.road_pos), rdCC = sliceTyped(tBuf, toc.road_cc);
+    if (rdPos.length > 0) {
+      const rm = makeTriMesh(rdPos, SHARED_MAT.road, 4);
+      fillRoadColors(rm.geometry, rdCC, currentMode);
+      rm.visible = LAYER_STATE.roads; grp.add(rm);
+      layers.roads = { mesh: rm, cc: rdCC };
+    }
+    const inPos = sliceTyped(tBuf, toc.inter_pos);
+    if (inPos.length > 0) {
+      const im = makeTriMesh(inPos, SHARED_MAT.inter, 4);
+      im.visible = LAYER_STATE.intersections; grp.add(im); layers.intersections = im;
+    }
+    const trPos = sliceTyped(tBuf, toc.tram_pos), rlPos = sliceTyped(tBuf, toc.rail_pos);
+    if (trPos.length > 0) {
+      const tg = new THREE.Group();
+      tg.add(makeTriMesh(trPos, SHARED_MAT.tram, 6));
+      if (rlPos.length > 0) {
+        const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rlPos, 3));
+        const rl = new THREE.LineSegments(rg, SHARED_MAT.rail); rl.renderOrder = 7; tg.add(rl);
+      }
+      tg.visible = LAYER_STATE.trams; grp.add(tg); layers.trams = tg;
+    }
+
+    const entry = {
+      id: tid, bbox: tileInfo.bbox, group: grp, layers, meta: tMeta, mode: currentMode, lastUsed: performance.now(),
+      aabbs: {
+        b: sliceTyped(tBuf, toc.b_aabb),
+        r: sliceTyped(tBuf, toc.r_aabb),
+        i: sliceTyped(tBuf, toc.i_aabb),
+        tr: sliceTyped(tBuf, toc.tr_aabb),
+      },
+    };
+    grp.visible = isDetailMode && currentVisibleTileIds.has(tid);
+    baseGroups.tilesRoot.add(grp);
+    tileCache.set(tid, entry);
+
+    // LRU Eviction if RAM cache exceeds MAX_CACHED_TILES
+    if (tileCache.size > MAX_CACHED_TILES) {
+      let oldest = null;
+      for (const [k, v] of tileCache) {
+        if (!currentVisibleTileIds.has(k) && (!oldest || v.lastUsed < oldest.lastUsed)) oldest = v;
+      }
+      if (oldest) {
+        baseGroups.tilesRoot.remove(oldest.group);
+        oldest.group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+        tileCache.delete(oldest.id);
+      }
+    }
+    if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
+    updatePerfHud();
+    scheduleRender();
+  } finally {
+    pendingFetches.delete(tid);
+    activeFetches--;
+    if (isDetailMode) updateRTreeStreaming();
+  }
+}
+
+function updateRTreeStreaming() {
+  if (!INDEX) return;
+  const dist = camera.position.distanceTo(controls.target);
+  isDetailMode = dist < DETAIL_DIST_THRESHOLD;
+
+  // Toggle overview vs detailed R-Tree leaf tiles
+  baseGroups.overview.visible = !isDetailMode;
+  baseGroups.tilesRoot.visible = isDetailMode;
+
+  currentVisibleTileIds.clear();
+  if (isDetailMode) {
+    const viewBBox = computeCameraGroundBBox();
+    const visibleTiles = rtreeSearchBBox(INDEX.rtree, viewBBox);
+    // Prioritize tiles closest to camera target
+    const tx = controls.target.x, tz = controls.target.z;
+    visibleTiles.sort((a, b) => {
+      const da = Math.hypot(0.5*(a.bbox[0]+a.bbox[2]) - tx, 0.5*(a.bbox[1]+a.bbox[3]) - tz);
+      const db = Math.hypot(0.5*(b.bbox[0]+b.bbox[2]) - tx, 0.5*(b.bbox[1]+b.bbox[3]) - tz);
+      return da - db;
+    });
+    const now = performance.now();
+    for (const t of visibleTiles) {
+      currentVisibleTileIds.add(t.id);
+      const cached = tileCache.get(t.id);
+      if (cached) {
+        cached.lastUsed = now;
+        cached.group.visible = true;
+        if (cached.mode !== currentMode) recolorTile(cached, currentMode);
+      } else if (activeFetches < MAX_CONCURRENT && !pendingFetches.has(t.id)) {
+        loadTile(t);
+      }
+    }
+    // Frustum-cull off-screen cached tiles!
+    for (const [tid, entry] of tileCache) {
+      if (!currentVisibleTileIds.has(tid)) entry.group.visible = false;
+    }
+  }
+  updatePerfHud();
+  scheduleRender();
+}
+
+function recolorTile(entry, mode) {
+  entry.mode = mode;
+  if (entry.layers.buildings) {
+    fillBuildingColors(entry.layers.buildings.wm.geometry, entry.layers.buildings.wIds, entry.meta.buildings, false, mode);
+    fillBuildingColors(entry.layers.buildings.rm.geometry, entry.layers.buildings.rIds, entry.meta.buildings, true, mode);
+  }
+  if (entry.layers.roads) fillRoadColors(entry.layers.roads.mesh.geometry, entry.layers.roads.cc, mode);
+}
+
+function updatePerfHud() {
+  if (!INDEX) return;
+  document.getElementById('pf-tiles').textContent = `${currentVisibleTileIds.size} wid. / ${tileCache.size} w cache / ${INDEX.meta.tile_count}`;
+  document.getElementById('pf-lod').textContent = isDetailMode ? 'Detal R-Tree (wszystkie obiekty)' : 'Przegląd dzielnicy (lekki overview)';
+}
+
+// ---------------------------------------------------------------------------
+// O(log N) R-Tree Ray Picking (ZERO Three.js triangle raycasting!)
+// ---------------------------------------------------------------------------
+const _raycaster = new THREE.Raycaster();
+const _ptr = new THREE.Vector2();
+
+function pickViaRTree(clientX, clientY) {
+  const t0 = performance.now();
+  const rect = renderer.domElement.getBoundingClientRect();
+  _ptr.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  _ptr.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  _raycaster.setFromCamera(_ptr, camera);
+
+  // Convert world ray to worldRoot local space (undoing Y exaggeration scale!)
+  const ray = _raycaster.ray;
+  const ox = ray.origin.x, oy = ray.origin.y / currentExag, oz = ray.origin.z;
+  const dx = ray.direction.x, dy = ray.direction.y / currentExag, dz = ray.direction.z;
+  const invDx = 1 / (Math.abs(dx) < 1e-8 ? 1e-8 : dx);
+  const invDy = 1 / (Math.abs(dy) < 1e-8 ? 1e-8 : dy);
+  const invDz = 1 / (Math.abs(dz) < 1e-8 ? 1e-8 : dz);
+
+  let best = null; // { t, kind, data }
+  const testAABBArray = (arr, kind, list, padY = 0) => {
+    const n = arr.length / 6;
+    for (let i = 0; i < n; i++) {
+      const k = i * 6;
+      const t = rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, arr[k], arr[k+1], arr[k+2], arr[k+3], arr[k+4] - padY, arr[k+5] + padY);
+      if (t >= 0 && (!best || t < best.t)) best = { t, kind, data: list[i] };
+    }
+  };
+
+  // 1. Check Metro M1 stations (small list of 12!)
+  if (LAYER_STATE.stops) {
+    for (const mt of INDEX.metro) {
+      const t = rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, mt.pos[0]-20, mt.pos[2]-20, mt.pos[0]+20, mt.pos[2]+20, mt.pos[1], mt.pos[1]+60);
+      if (t >= 0 && (!best || t < best.t)) best = { t, kind: 'metro', data: mt };
+    }
+  }
+
+  // 2. Traverse STR R-Tree -> check ONLY loaded leaf tiles hit by the ray!
+  const hitTiles = rtreeSearchRay(INDEX.rtree, ox, oz, invDx, invDz);
+  for (const ti of hitTiles) {
+    const cached = tileCache.get(ti.id);
+    if (!cached || !cached.group.visible) continue;
+    if (LAYER_STATE.buildings && currentMode !== 'transport') testAABBArray(cached.aabbs.b, 'bldg', cached.meta.buildings, 0);
+    if (LAYER_STATE.trams) testAABBArray(cached.aabbs.tr, 'tram', cached.meta.trams, 1.5);
+    if (LAYER_STATE.roads) testAABBArray(cached.aabbs.r, 'road', cached.meta.roads, 1.0);
+    if (LAYER_STATE.intersections) testAABBArray(cached.aabbs.i, 'inter', cached.meta.intersections, 1.0);
+    if (LAYER_STATE.buildings && currentMode === 'transport' && !best) testAABBArray(cached.aabbs.b, 'bldg', cached.meta.buildings, 0);
+  }
+
+  // 3. Fallback: WaterBodies (62 items)
+  if (!best && LAYER_STATE.water && waterAABBs) testAABBArray(waterAABBs, 'water', INDEX.water, 1.5);
+
+  const dt = performance.now() - t0;
+  document.getElementById('pf-pick').textContent = `${dt.toFixed(2)} ms (${hitTiles.length} liści)`;
+  return best;
+}
+
+// ---------------------------------------------------------------------------
+// Inspector & Mode Switching
+// ---------------------------------------------------------------------------
+function showInspector(info) {
+  document.getElementById('insp-module').textContent = info.module;
+  document.getElementById('insp-title').textContent = info.name;
+  document.getElementById('insp-id').textContent = `gml:id="${info.id}"`;
+  let html = '<table class="kv-table">';
+  for (const [k, v] of Object.entries(info.attrs || {})) html += `<tr><td>${k}</td><td>${v}</td></tr>`;
+  html += '</table>';
+  if (info.xml) {
+    const esc = info.xml.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    html += `<div class="sec-title"><span>Fragment OGC CityGML 3.0 XML</span></div><pre class="xml-box">${esc}</pre>`;
+  }
+  document.getElementById('insp-body').innerHTML = html;
+}
+
+function showDistrictSummary() {
+  if (!INDEX) return;
+  const m = INDEX.meta, c = m.counts;
+  showInspector({
+    id: 'Warszawa_Mokotow_FullDistrict_CityGML3',
+    module: 'core:CityModel (STR R-Tree)',
+    name: 'Mokotów — granice OT_ADMS_A',
+    attrs: {
+      'Jednostka ADMS': `Mokotów (${m.adms_unit.area_km2} km², ${m.adms_unit.vertices} pkt)`,
+      'Indeks przestrzenny': `STR R-Tree (${m.tile_count} kafli, overview ${m.overview_kb} KB)`,
+      'Tryb CPU': 'Renderowanie na żądanie (0% CPU w spoczynku)',
+      'Zakres NMT (Skarpa)': `${m.z_min_terrain} – ${m.z_max_terrain} m n.p.m.`,
+      'Budynki (OT_BUBD_A)': `${c.buildings.toLocaleString('pl-PL')} (100% BDOT10k)`,
+      'Jezdnie (OT_SKJZ_L)': `${c.streets} ulic / ${c.road_segments.toLocaleString('pl-PL')} wstęg`,
+      'Węzły (tran:Intersection)': `${c.intersections.toLocaleString('pl-PL')} skrzyżowań`,
+      'Torowiska (OT_SKTR_L)': `${c.tram_rail_segments} odcinków tramwaj/kolej`,
+      'Słownik OSM (timestamp)': `${c.osm_enriched_roads.toLocaleString('pl-PL')} odc. (${c.bus_lane_segments} buspasów)`,
+      'CityGML 3.0 (.gml.gz)': `${m.gml_gz_mb} MB (GitHub Pages Ready)`,
+    },
+    xml: `<core:CityModel gml:id="Warszawa_Mokotow_FullDistrict_CityGML3">\n  <!-- STR R-Tree: ${m.tile_count} spatial leaf tiles -->\n  <!-- ${c.buildings} bldg:Building | ${c.road_segments} tran:Section -->\n  <!-- ${c.intersections} tran:Intersection | ${c.tram_rail_segments} tran:Railway -->\n</core:CityModel>`
+  });
+}
+
+function applyMode(mode) {
+  currentMode = mode;
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  const opa = mode === 'transport' ? 0.24 : parseFloat(document.getElementById('sl-bopa').value);
+  SHARED_MAT.bldgWall.opacity = opa; SHARED_MAT.bldgRoof.opacity = opa;
+  SHARED_MAT.bldgWall.depthWrite = opa > 0.85; SHARED_MAT.bldgRoof.depthWrite = opa > 0.85;
+  colorOverviewMeshes(mode);
+  for (const [, entry] of tileCache) if (entry.group.visible) recolorTile(entry, mode);
+  if (terrainMesh) {
+    const tMode = mode === 'height' ? 'hypso' : (mode === 'transport' ? 'clay' : 'ortho');
+    terrainMesh.material = { ortho: terrainMatOrtho, hypso: terrainMatHypso, clay: terrainMatClay, wire: terrainMatWire }[tMode];
+    document.querySelectorAll('[data-terrain]').forEach(b => b.classList.toggle('active', b.dataset.terrain === tMode));
+  }
+  scheduleRender();
+}
+
+function applyLayerVisibility(key, vis) {
+  LAYER_STATE[key] = vis;
+  if (key === 'terrain') baseGroups.terrain.visible = vis;
+  else if (key === 'border') baseGroups.border.visible = vis;
+  else if (key === 'water') baseGroups.water.visible = vis;
+  else if (key === 'stops') baseGroups.stops.visible = vis;
+  else {
+    if (key === 'buildings' && ovWallMesh) { ovWallMesh.visible = vis; ovRoofMesh.visible = vis; }
+    if (key === 'roads' && ovRoadMesh) ovRoadMesh.visible = vis;
+    if (key === 'trams' && ovTramGroup) ovTramGroup.visible = vis;
+    for (const [, entry] of tileCache) {
+      const l = entry.layers[key];
+      if (!l) continue;
+      if (l.group) l.group.visible = vis;
+      else if (l.mesh) l.mesh.visible = vis;
+      else l.visible = vis;
+    }
+  }
+  scheduleRender();
+}
+
+// ---------------------------------------------------------------------------
+// Initialization (loads ONLY rtree_index.json + lightweight overview.bin + ortho!)
+// ---------------------------------------------------------------------------
+async function init() {
+  const [idxResp, ovBuf, orthoTex] = await Promise.all([
+    fetch('./tiles/rtree_index.json').then(r => r.json()),
+    fetch('./tiles/overview.bin').then(r => r.arrayBuffer()),
+    new Promise((res, rej) => new THREE.TextureLoader().load('./ortho_mokotow_full.jpg', res, undefined, rej)),
+  ]);
+  INDEX = idxResp;
+  const toc = INDEX.overview_toc;
+  const m = INDEX.meta;
+
+  heightfield = sliceTyped(ovBuf, toc.heightfield);
+  waterAABBs = sliceTyped(ovBuf, toc.water_aabb);
+
+  // 1. Terrain (Z + 0.00 m)
+  const tPos = sliceTyped(ovBuf, toc.terrain_pos);
+  const tUv  = sliceTyped(ovBuf, toc.terrain_uv);
+  const tIdx = sliceTyped(ovBuf, toc.terrain_idx);
+  const tCol = new Float32Array(tPos.length);
+  const zSpan = Math.max(1, m.z_max_terrain - m.z_min_terrain);
+  for (let i = 0; i < tPos.length; i += 3) {
+    const c = rampColor(Math.max(0, Math.min(1, (tPos[i + 1] + m.z_ref - m.z_min_terrain) / zSpan)));
+    tCol[i] = c.r; tCol[i + 1] = c.g; tCol[i + 2] = c.b;
+  }
+  const tGeom = new THREE.BufferGeometry();
+  tGeom.setAttribute('position', new THREE.BufferAttribute(tPos, 3));
+  tGeom.setAttribute('uv', new THREE.BufferAttribute(tUv, 2));
+  tGeom.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
+  tGeom.setIndex(new THREE.BufferAttribute(tIdx, 1));
+  tGeom.computeVertexNormals();
+
+  orthoTex.colorSpace = THREE.SRGBColorSpace;
+  orthoTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  terrainMatOrtho = new THREE.MeshLambertMaterial({ map: orthoTex });
+  terrainMatHypso = new THREE.MeshLambertMaterial({ vertexColors: true });
+  terrainMatClay  = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+  terrainMatWire  = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true });
+
+  terrainMesh = new THREE.Mesh(tGeom, terrainMatOrtho);
+  terrainMesh.receiveShadow = true;
+  terrainMesh.renderOrder = 0;
+  baseGroups.terrain.add(terrainMesh);
+
+  // 2. OT_ADMS_A Border
+  const bPos = sliceTyped(ovBuf, toc.border_pos);
+  const bGeom = new THREE.BufferGeometry(); bGeom.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+  const bLine = new THREE.Line(bGeom, new THREE.LineBasicMaterial({ color: 0x38bdf8 })); bLine.renderOrder = 10;
+  baseGroups.border.add(bLine);
+
+  // 3. WaterBodies
+  const wPos = sliceTyped(ovBuf, toc.water_pos);
+  if (wPos.length > 0) baseGroups.water.add(makeTriMesh(wPos, SHARED_MAT.water, 5));
+
+  // 4. Overview Arterials + Tramways + Landmark Towers (>= 6 storeys)
+  const ovRPos = sliceTyped(ovBuf, toc.ov_road_pos);
+  ovRoadCC = sliceTyped(ovBuf, toc.ov_road_cc);
+  if (ovRPos.length > 0) { ovRoadMesh = makeTriMesh(ovRPos, SHARED_MAT.road, 4); baseGroups.overview.add(ovRoadMesh); }
+
+  ovTramGroup = new THREE.Group();
+  const ovTPos = sliceTyped(ovBuf, toc.ov_tram_pos), ovRlPos = sliceTyped(ovBuf, toc.ov_rail_pos);
+  if (ovTPos.length > 0) ovTramGroup.add(makeTriMesh(ovTPos, SHARED_MAT.tram, 6));
+  if (ovRlPos.length > 0) {
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(ovRlPos, 3));
+    const rl = new THREE.LineSegments(rg, SHARED_MAT.rail); rl.renderOrder = 7; ovTramGroup.add(rl);
+  }
+  baseGroups.overview.add(ovTramGroup);
+
+  const ovWPos = sliceTyped(ovBuf, toc.ov_wall_pos), ovRfPos = sliceTyped(ovBuf, toc.ov_roof_pos);
+  ovWallCat = sliceTyped(ovBuf, toc.ov_wall_cat); ovWallH = sliceTyped(ovBuf, toc.ov_wall_h);
+  ovRoofCat = sliceTyped(ovBuf, toc.ov_roof_cat); ovRoofH = sliceTyped(ovBuf, toc.ov_roof_h);
+  if (ovWPos.length > 0) {
+    ovWallMesh = makeTriMesh(ovWPos, SHARED_MAT.bldgWall, 8, true);
+    ovRoofMesh = makeTriMesh(ovRfPos, SHARED_MAT.bldgRoof, 8, true);
+    baseGroups.overview.add(ovWallMesh, ovRoofMesh);
+  }
+
+  // 5. Instanced Transit Stops + Metro M1
+  const dummy = new THREE.Object3D();
+  if (INDEX.stops.length > 0) {
+    const sm = new THREE.InstancedMesh(new THREE.CylinderGeometry(2.2, 2.2, 9, 5), new THREE.MeshLambertMaterial({ color: 0xfacc15 }), INDEX.stops.length);
+    INDEX.stops.forEach((st, i) => { dummy.position.set(st.pos[0], st.pos[1] + 4.5, st.pos[2]); dummy.updateMatrix(); sm.setMatrixAt(i, dummy.matrix); });
+    sm.instanceMatrix.needsUpdate = true;
+    baseGroups.stops.add(sm);
+  }
+  if (INDEX.metro.length > 0) {
+    const mm = new THREE.InstancedMesh(new THREE.ConeGeometry(16, 46, 5), new THREE.MeshLambertMaterial({ color: 0xef4444 }), INDEX.metro.length);
+    INDEX.metro.forEach((mt, i) => { dummy.position.set(mt.pos[0], mt.pos[1] + 35, mt.pos[2]); dummy.rotation.x = Math.PI; dummy.updateMatrix(); mm.setMatrixAt(i, dummy.matrix); });
+    mm.instanceMatrix.needsUpdate = true;
+    baseGroups.stops.add(mm);
+  }
+
+  // 6. Optional R-Tree Leaf MBR Wireframes (to visualize spatial partitioning!)
+  const boxMat = new THREE.LineBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.7 });
+  for (const t of INDEX.tiles) {
+    const [x0, z0, x1, z1] = t.bbox;
+    const y = 42;
+    const pts = [new THREE.Vector3(x0,y,z0), new THREE.Vector3(x1,y,z0), new THREE.Vector3(x1,y,z1), new THREE.Vector3(x0,y,z1), new THREE.Vector3(x0,y,z0)];
+    baseGroups.rtreeBoxes.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), boxMat));
+  }
+
+  // Populate Osiedla & Layer Tree
+  const sel = document.getElementById('osiedle-select');
+  for (const o of INDEX.osiedla) {
+    const opt = document.createElement('option');
+    opt.value = `${o.x},${o.z}`; opt.textContent = `${o.name} (E ${Math.round(o.e)}, N ${Math.round(o.n)})`;
+    sel.appendChild(opt);
+  }
+  sel.addEventListener('change', (e) => {
+    if (!e.target.value) return;
+    const [ox, oz] = e.target.value.split(',').map(Number);
+    flyTo([ox + 480, 420, oz + 620], [ox, 22, oz]);
+  });
+
+  const c = m.counts;
+  const cntMap = {
+    terrain: `${c.tin_triangles_gml} Δ`, border: `${m.adms_unit.vertices} pkt`,
+    ptkm: c.ptkm_plazas, paths: c.foot_cycle_paths, roads: c.road_segments,
+    intersections: c.intersections, trams: c.tram_rail_segments,
+    buildings: c.buildings, water: c.waterbodies, stops: `${c.transit_stops}+${c.metro_stations}M`,
+  };
+  const tree = document.getElementById('layer-tree');
+  for (const l of LAYER_DEFS) {
+    const row = document.createElement('div');
+    row.className = 'layer-row';
+    row.innerHTML = `<label><input type="checkbox" ${LAYER_STATE[l.key] ? 'checked' : ''}/><span class="swatch" style="background:${l.color}"></span><span>${l.label}<br><span class="mod-tag">${l.mod}</span><span class="z-tag">${l.z}</span></span></label><span class="count-pill">${cntMap[l.key] ?? ''}</span>`;
+    row.querySelector('input').addEventListener('change', (e) => applyLayerVisibility(l.key, e.target.checked));
+    tree.appendChild(row);
+  }
+
+  applyMode('urban');
+  showDistrictSummary();
+  updateRTreeStreaming();
+
+  const loader = document.getElementById('loader');
+  loader.style.opacity = '0';
+  setTimeout(() => loader.remove(), 320);
+}
+
+// ---------------------------------------------------------------------------
+// Events (On-Demand Render + Throttled Analytic Cursor Probe + R-Tree Picking)
+// ---------------------------------------------------------------------------
+let streamDebounce = null;
+controls.addEventListener('change', () => {
+  scheduleRender();
+  clearTimeout(streamDebounce);
+  streamDebounce = setTimeout(updateRTreeStreaming, 90);
+});
+
+let downXY = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { downXY = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!INDEX || !downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 5) return;
+  const hit = pickViaRTree(e.clientX, e.clientY);
+  if (!hit) return;
+  if (hit.kind === 'bldg') {
+    const b = hit.data;
+    showInspector({
+      id: b[0], module: 'bldg:Building (BDOT10k Master)', name: b[1],
+      attrs: {
+        'Osiedle (OT_ADMS_A)': b[10], 'Funkcja': b[3], 'Kondygnacje': b[4],
+        'Wysokość': `${b[5]} m`, 'Źródło wysokości': b[8],
+        'Rzędna gruntu / dachu': `${b[6]} / ${b[7]} m n.p.m.`,
+        'Powierzchnia': `${b[9]} m²`, 'ID EGiB': b[11] || '—',
+        'EPSG:2180': `E ${b[12]}, N ${b[13]}`,
+      },
+      xml: `<bldg:Building gml:id="${b[0]}">\n  <gml:name>${b[1]}</gml:name>\n  <con:height><con:Height><con:value uom="m">${b[5]}</con:value></con:Height></con:height>\n  <bldg:storeysAboveGround>${b[4]}</bldg:storeysAboveGround>\n</bldg:Building>`
+    });
+  } else if (hit.kind === 'road') {
+    const r = hit.data;
+    showInspector({
+      id: r[0], module: 'tran:Road / tran:Section (OT_SKJZ_L)', name: r[1],
+      attrs: {
+        'Master Geometry': 'BDOT10k OT_SKJZ_L (Z + 0.06 m)',
+        'Klasa drogi': r[2], 'Szerokość': `${r[4]} m`, 'Nawierzchnia': r[5],
+        'Przycięcie końców': `${r[15]} m`,
+        'Pasy (OSM)': r[6] || '—', 'Buspasy (OSM)': r[7] || 'brak',
+        'Kierunkowość (OSM)': r[8] || 'dwukierunkowa', 'Max prędkość': r[9] ? `${r[9]} km/h` : '—',
+        'Wersja BDOT10k': r[10] || '—', 'OSM timestamp': r[12] || '—',
+        'OSM nowszy': r[13] ? 'TAK' : 'NIE', 'Atrybuty z OSM': r[14] || 'brak',
+      },
+      xml: `<tran:Road gml:id="${r[0]}">\n  <gml:name>${r[1]}</gml:name>\n  <tran:class>${r[2]}</tran:class>\n</tran:Road>`
+    });
+  } else if (hit.kind === 'inter') {
+    const it = hit.data;
+    showInspector({
+      id: it[0], module: 'tran:Intersection (Węzeł BDOT10k)', name: it[1],
+      attrs: { 'Wloty': it[2], 'Hierarchia Z': 'Z + 0.06 m', 'EPSG:2180': `E ${it[3]}, N ${it[4]}` },
+      xml: `<tran:Intersection gml:id="${it[0]}"><gml:name>${it[1]}</gml:name></tran:Intersection>`
+    });
+  } else if (hit.kind === 'tram') {
+    const tr = hit.data;
+    showInspector({
+      id: tr[0], module: 'tran:Railway (OT_SKTR_L Master)', name: tr[1],
+      attrs: { 'Typ': tr[2], 'Tory': tr[3], 'Trakcja': tr[4], 'Wersja BDOT10k': tr[5], 'Hierarchia Z': 'Z + 0.09 m' },
+      xml: `<tran:Railway gml:id="${tr[0]}"><gml:name>${tr[1]}</gml:name></tran:Railway>`
+    });
+  } else if (hit.kind === 'water') {
+    const w = hit.data;
+    showInspector({
+      id: w[0], module: 'wtr:WaterBody', name: w[1],
+      attrs: { 'Typ': w[2], 'Rzędna zwierciadła': `${w[3]} m n.p.m.` },
+      xml: `<wtr:WaterBody gml:id="${w[0]}"><gml:name>${w[1]}</gml:name></wtr:WaterBody>`
+    });
+  } else if (hit.kind === 'metro') {
+    const mt = hit.data;
+    showInspector({
+      id: mt.id, module: 'frn:CityFurniture (Metro M1)', name: mt.name,
+      attrs: { 'Funkcja': 'Stacja Metra M1', 'Rzędna NMT': `${mt.z} m`, 'EPSG:2180': `E ${mt.e}, N ${mt.n}` },
+      xml: `<frn:CityFurniture gml:id="${mt.id}"><gml:name>${mt.name}</gml:name></frn:CityFurniture>`
+    });
+  }
+});
+
+// Throttled (15 Hz) ZERO-raycast analytic terrain probe!
+let lastProbe = 0;
+renderer.domElement.addEventListener('pointermove', (e) => {
+  const now = performance.now();
+  if (now - lastProbe < 65 || !INDEX) return;
+  lastProbe = now;
+  const rect = renderer.domElement.getBoundingClientRect();
+  _ptr.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  _ptr.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  _raycaster.setFromCamera(_ptr, camera);
+  const hit = probeTerrainAnalytic(_raycaster.ray);
+  if (hit) {
+    document.getElementById('st-coords').textContent = `E ${(INDEX.meta.center_e + hit.x).toFixed(0)}, N ${(INDEX.meta.center_n - hit.z).toFixed(0)}`;
+    document.getElementById('st-elev').textContent = `${hit.zNmt.toFixed(1)} m n.p.m.`;
+  }
+});
+
+function flyTo(pos, target) {
+  camAnim = { startPos: camera.position.clone(), endPos: new THREE.Vector3(...pos), startTgt: controls.target.clone(), endTgt: new THREE.Vector3(...target), t: 0 };
+  scheduleRender();
+}
+function findOsiedle(name) {
+  const o = INDEX && INDEX.osiedla.find(x => x.name.toLowerCase().includes(name.toLowerCase()));
+  return o ? [o.x, o.z] : [0, 0];
+}
+
+document.querySelectorAll('[data-cam]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const k = btn.dataset.cam;
+    if (k === 'district') flyTo([1600, 2600, 4400], [0, 20, 0]);
+    else if (k === 'sluzewiec') { const [x,z] = findOsiedle('Służewiec'); flyTo([x+450, 360, z+600], [x, 30, z]); }
+    else if (k === 'skarpa') { const [x,z] = findOsiedle('Królikarnia'); flyTo([x+680, 290, z+380], [x, 28, z]); }
+    else if (k === 'sobieskiego') {
+      const x = 639820 - INDEX.meta.center_e, z = -(482500 - INDEX.meta.center_n);
+      flyTo([x+340, 240, z+380], [x, 15, z]);
+    } else if (k === 'wilanowska') { const [x,z] = findOsiedle('Ksawerów'); flyTo([x+450, 320, z+540], [x, 28, z]); }
+    else if (k === 'czerniakow') { const [x,z] = findOsiedle('Sadyba'); flyTo([x+620, 320, z+500], [x+240, 12, z-120]); }
+  });
+});
+
+document.querySelectorAll('[data-mode]').forEach(btn => btn.addEventListener('click', () => applyMode(btn.dataset.mode)));
+document.querySelectorAll('[data-terrain]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-terrain]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    if (terrainMesh) { terrainMesh.material = { ortho: terrainMatOrtho, hypso: terrainMatHypso, clay: terrainMatClay, wire: terrainMatWire }[btn.dataset.terrain]; scheduleRender(); }
+  });
+});
+
+document.getElementById('chk-rtree-boxes').addEventListener('change', (e) => { baseGroups.rtreeBoxes.visible = e.target.checked; scheduleRender(); });
+document.getElementById('chk-shadows').addEventListener('change', (e) => {
+  renderer.shadowMap.enabled = e.target.checked;
+  sunLight.castShadow = e.target.checked;
+  if (e.target.checked) renderer.shadowMap.needsUpdate = true;
+  scheduleRender();
+});
+document.getElementById('sl-exag').addEventListener('input', (e) => {
+  currentExag = parseFloat(e.target.value);
+  document.getElementById('val-exag').textContent = `${currentExag.toFixed(2)}×`;
+  worldRoot.scale.y = currentExag;
+  scheduleRender();
+});
+document.getElementById('sl-bopa').addEventListener('input', (e) => {
+  const op = parseFloat(e.target.value);
+  document.getElementById('val-bopa').textContent = `${Math.round(op * 100)}%`;
+  SHARED_MAT.bldgWall.opacity = op; SHARED_MAT.bldgRoof.opacity = op;
+  SHARED_MAT.bldgWall.depthWrite = op > 0.85; SHARED_MAT.bldgRoof.depthWrite = op > 0.85;
+  scheduleRender();
+});
+document.getElementById('insp-reset').addEventListener('click', showDistrictSummary);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  scheduleRender();
+});
+
+init().catch(err => {
+  document.getElementById('loader').innerHTML = `<div style="color:#f43f5e;font-weight:700;">Błąd ładowania indeksu R-Tree</div><div style="color:#94a3b8;max-width:480px;text-align:center;">${err.message}</div>`;
+  console.error(err);
+});
+</script>
+</body>
+</html>
