@@ -33,7 +33,7 @@ from pipeline.geo_utils import orient_ccw_ring
 
 
 def _fmt3(pts):
-    return " ".join(f"{x:.1f} {y:.1f} {z:.1f}" for x, y, z in pts)
+    return " ".join(f"{x:.1f} {y:.1f} {z:.2f}" for x, y, z in pts)
 
 
 def _write_poly(f, pid, ext_3d, holes_3d=None, ind="      "):
@@ -203,35 +203,61 @@ def write_citygml3(bdot, dem, relief, buildings, transport, vegetation, water, f
                 f.write(f'    <tran:section><tran:Section gml:id="{sid}">\n')
                 for ln in sec["lanes"]:
                     lid = f"{sid}_L{ln['index']}"
-                    ring2 = ln["L"] + list(reversed(ln["R"]))
-                    ring3 = [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_SKJZ_ROAD, 1)) for e, n in ring2]
+                    if "poly" in ln:
+                        ext = orient_ccw_ring(ln["poly"].exterior.coords)
+                        if len(ext) < 3:
+                            continue
+                        ring3 = [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_SKJZ_ROAD, 2)) for e, n in ext]
+                        holes3 = [
+                            [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_SKJZ_ROAD, 2)) for e, n in reversed(orient_ccw_ring(h.coords))]
+                            for h in ln["poly"].interiors if len(orient_ccw_ring(h.coords)) >= 3
+                        ]
+                    else:
+                        ring2 = ln["L"] + list(reversed(ln["R"]))
+                        ring3 = [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_SKJZ_ROAD, 2)) for e, n in ring2]
+                        holes3 = None
                     f.write(f'      <tran:trafficSpace><tran:TrafficSpace gml:id="{lid}_TS"><core:boundary><tran:TrafficArea gml:id="{lid}_TA"><core:lod2MultiSurface><gml:MultiSurface gml:id="{lid}_MS" srsName="{SRS_NAME}" srsDimension="3"><gml:surfaceMember>')
-                    _write_poly(f, f"{lid}_P", ring3, None, "")
+                    _write_poly(f, f"{lid}_P", ring3, holes3, "")
                     f.write(f'</gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface><tran:function>{ln["func"]}</tran:function><tran:surfaceMaterial>{xml_esc(sec["material"])}</tran:surfaceMaterial></tran:TrafficArea></core:boundary><tran:function>{ln["func"]}</tran:function><tran:granularity>lane</tran:granularity><tran:trafficDirection>{ln["direction"]}</tran:trafficDirection></tran:TrafficSpace></tran:trafficSpace>\n')
                 f.write("    </tran:Section></tran:section>\n")
 
             if r_i == 1:
                 for isec in transport["intersections_gml"]:
                     iid = isec["gml_id"]
-                    ext = orient_ccw_ring(isec["poly"].exterior.coords)
-                    if len(ext) < 3:
+                    polys = isec.get("polys", [isec["poly"]] if "poly" in isec else [])
+                    valid_polys = []
+                    for ip in polys:
+                        ext = orient_ccw_ring(ip.exterior.coords)
+                        if len(ext) >= 3:
+                            r3 = [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_SKJZ_ROAD, 2)) for e, n in ext]
+                            h3 = [
+                                [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_SKJZ_ROAD, 2)) for e, n in reversed(orient_ccw_ring(h.coords))]
+                                for h in ip.interiors if len(orient_ccw_ring(h.coords)) >= 3
+                            ]
+                            valid_polys.append((r3, h3))
+                    if not valid_polys:
                         continue
-                    r3 = [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_SKJZ_ROAD, 1)) for e, n in ext]
-                    f.write(f'    <tran:intersection><tran:Intersection gml:id="{iid}"><gml:name>{xml_esc(isec["name"])}</gml:name><tran:trafficSpace><tran:TrafficSpace gml:id="{iid}_TS"><core:boundary><tran:TrafficArea gml:id="{iid}_TA"><core:lod2MultiSurface><gml:MultiSurface gml:id="{iid}_MS" srsName="{SRS_NAME}" srsDimension="3"><gml:surfaceMember>')
-                    _write_poly(f, f"{iid}_P", r3, None, "")
-                    f.write('</gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface><tran:function>roadIntersection</tran:function></tran:TrafficArea></core:boundary><tran:function>roadIntersection</tran:function></tran:TrafficSpace></tran:trafficSpace><tran:class>intersection</tran:class></tran:Intersection></tran:intersection>\n')
+                    f.write(f'    <tran:intersection><tran:Intersection gml:id="{iid}"><gml:name>{xml_esc(isec["name"])}</gml:name><tran:trafficSpace><tran:TrafficSpace gml:id="{iid}_TS"><core:boundary><tran:TrafficArea gml:id="{iid}_TA"><core:lod2MultiSurface><gml:MultiSurface gml:id="{iid}_MS" srsName="{SRS_NAME}" srsDimension="3">')
+                    for pi, (r3, h3) in enumerate(valid_polys):
+                        f.write("<gml:surfaceMember>")
+                        _write_poly(f, f"{iid}_P{pi}", r3, h3, "")
+                        f.write("</gml:surfaceMember>")
+                    f.write('</gml:MultiSurface></core:lod2MultiSurface><tran:function>roadIntersection</tran:function></tran:TrafficArea></core:boundary><tran:function>roadIntersection</tran:function></tran:TrafficSpace></tran:trafficSpace><tran:class>intersection</tran:class></tran:Intersection></tran:intersection>\n')
             f.write("  </tran:Road></core:cityObjectMember>\n")
 
-        # 4. tran:Railway — individual OSM tracks clipped to 15m OT_SKTR_L corridor
+        # 4. tran:Railway — independent active OSM tracks in OT_ADMS_A (densified <= 2.0 m)
         if transport["track_records"]:
             f.write('  <core:cityObjectMember><tran:Railway gml:id="TRAN_RAILWAY_MOKOTOW_TRACKS">\n')
-            f.write("    <gml:name>Pojedyncze nitki torowisk Mokotowa (OSM ∩ OT_SKTR_L 15m)</gml:name>\n")
+            f.write("    <gml:name>Czynne pojedyncze tory tramwajowe i kolejowe Mokotowa (OSM w OT_ADMS_A)</gml:name>\n")
             f.write(f"    <core:creationDate>{CREATION_DATE}</core:creationDate>\n")
-            _write_gen(f, {"z_offset_m": Z_OFF_SKTR_TRACK, "track_count": len(transport["track_records"])}, "    ")
+            _write_gen(f, {
+                "z_offset_m": Z_OFF_SKTR_TRACK, "rails_z_offset_m": 0.12,
+                "densify_max_m": 2.0, "track_count": len(transport["track_records"]),
+            }, "    ")
             for tr in transport["track_records"]:
                 tid = tr["id"]
                 ring2 = tr["L"] + list(reversed(tr["R"]))
-                ring3 = [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_SKTR_TRACK, 1)) for e, n in ring2]
+                ring3 = [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_SKTR_TRACK, 2)) for e, n in ring2]
                 f.write(f'    <tran:trafficSpace><tran:TrafficSpace gml:id="{tid}_TS"><core:boundary><tran:TrafficArea gml:id="{tid}_TA"><core:lod2MultiSurface><gml:MultiSurface gml:id="{tid}_MS" srsName="{SRS_NAME}" srsDimension="3"><gml:surfaceMember>')
                 _write_poly(f, f"{tid}_P", ring3, None, "")
                 f.write(f'</gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface><tran:function>{tr["rw_type"]}Track</tran:function><tran:surfaceMaterial>ballastAndRails</tran:surfaceMaterial></tran:TrafficArea></core:boundary><tran:function>{tr["rw_type"]}Track</tran:function><tran:granularity>lane</tran:granularity><tran:trafficDirection>forwards</tran:trafficDirection></tran:TrafficSpace></tran:trafficSpace>\n')

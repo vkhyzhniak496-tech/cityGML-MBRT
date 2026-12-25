@@ -107,7 +107,7 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
 
     tr_tris = transport["tram_pos"].reshape(-1, 3, 3)
     tr_ids = transport["tram_ids"]
-    rail_segs = transport["rail_pos"].reshape(-1, 2, 3)
+    rail_tris = transport["rail_pos"].reshape(-1, 3, 3)
     sl_segs = transport["sleeper_pos"].reshape(-1, 2, 3)
 
     ptkm_tris = transport["ptkm_pos"].reshape(-1, 3, 3)
@@ -160,7 +160,7 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
     foot_t = assign_prims(foot_tris)
     cycle_t = assign_prims(cycle_tris)
     lm_t = assign_prims(lm_segs)
-    rail_t = assign_prims(rail_segs)
+    rail_t = assign_prims(rail_tris)
     sl_t = assign_prims(sl_segs)
 
     wall_ft = b_tile[b_wall_ids]
@@ -215,7 +215,7 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
         pk.add("inter_ids", i_rm[i_ids[im]].astype(np.uint16))
         pk.add("tram_pos", tr_tris[trm].reshape(-1, 3))
         pk.add("tram_ids", tr_rm[tr_ids[trm]].astype(np.uint16))
-        pk.add("rail_pos", rail_segs[rail_t == t].reshape(-1, 3))
+        pk.add("rail_pos", rail_tris[rail_t == t].reshape(-1, 3))
         pk.add("sleeper_pos", sl_segs[sl_t == t].reshape(-1, 3))
         pk.add("ptkm_pos", ptkm_tris[ptkm_t == t].reshape(-1, 3))
         pk.add("median_pos", med_tris[med_t == t].reshape(-1, 3))
@@ -294,6 +294,9 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
         "lane_traffic_spaces": transport["stats"]["lane_traffic_spaces"],
         "intersections": transport["stats"]["intersections"],
         "individual_tracks": transport["stats"]["individual_tracks"],
+        "independent_osm_tracks": transport["stats"]["independent_osm_tracks"],
+        "carved_road_lanes": transport["stats"]["carved_road_lanes"],
+        "carved_intersections": transport["stats"]["carved_intersections"],
         "footpaths": transport["stats"]["footpaths"],
         "cycleways": transport["stats"]["cycleways"],
         "ptkm_plazas": transport["stats"]["ptkm_plazas"],

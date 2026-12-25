@@ -21,7 +21,9 @@ assert not idx["rtree"]["leaf"], "R-Tree root should have internal branches"
 # Verify new CityGML 3.0 Transportation, Vegetation, CityFurniture counts & strict planned filtering
 c = idx["meta"]["counts"]
 assert c["lane_traffic_spaces"] > 8000, f"Expected lane-level TrafficSpaces, got {c['lane_traffic_spaces']}"
-assert c["individual_tracks"] > 300, f"Expected individual OSM∩SKTR tracks, got {c['individual_tracks']}"
+assert c["individual_tracks"] > 300, f"Expected individual active OSM tracks, got {c['individual_tracks']}"
+assert c["independent_osm_tracks"] > 0, f"Expected independent OSM tracks >20m from BDOT10k (e.g. Rakowiecka), got {c['independent_osm_tracks']}"
+assert c["carved_road_lanes"] > 0, f"Expected carved road lanes (3.2m track difference), got {c['carved_road_lanes']}"
 assert c["green_medians"] > 100, f"Expected PTKM∩PTTR green medians, got {c['green_medians']}"
 assert c["plant_covers"] > 500, f"Expected BDOT10k PlantCover polygons, got {c['plant_covers']}"
 assert c["trees_total"] > 5000 and c["trees_monuments"] >= 60 and c["trees_coniferous"] > 500
@@ -75,7 +77,7 @@ with open(os.path.join(VIEWER, "index.html"), encoding="utf-8") as f:
 for needle in (
     "rtreeSearchBBox", "rtreeSearchRay", "probeTerrainAnalytic", "scheduleRender",
     "buildInstancedTrees", "buildInstancedTransitFurniture",
-    "polygonOffsetFactor: -0.5", "polygonOffsetFactor: -1", "polygonOffsetFactor: -2", "polygonOffsetFactor: -3",
+    "polygonOffsetFactor: -0.5", "polygonOffsetFactor: -1", "polygonOffsetFactor: -2", "polygonOffsetFactor: -3", "polygonOffsetFactor: -4",
 ):
     assert needle in html, f"Missing expected symbol in viewer/index.html: {needle}"
 

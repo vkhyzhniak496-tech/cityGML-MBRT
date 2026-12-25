@@ -3,8 +3,8 @@
 Interaktywna wizualizacja 3D oraz pełny model **OGC CityGML 3.0** dla dzielnicy **Mokotów** w Warszawie w dokładnych granicach administracyjnych `OT_ADMS_A` (`35,39 km²`, `16` osiedli, `EPSG:2180` + `PL-EVRF2007-NH`), zoptymalizowana pod **0% CPU w spoczynku (STR R-Tree)**, urządzenia mobilne i hosting statyczny **GitHub Pages**.
 
 - **Wizualizacja 3D (GitHub Pages):** https://vkhyzhniak496-tech.github.io/cityGML-MBRT/
-- **Plik CityGML 3.0 (`.gml.gz`, `8,42 MB`):** `viewer/data/warszawa_mokotow_citygml3.gml.gz`
-- **Raport walidacji XSD OGC CityGML 3.0:** `output/validation_report.json` (`valid: true`, **0 błędów**, `175 680` elementów sprawdzonych wobec oficjalnych XSD, `383 230` unikalnych `gml:id`)
+- **Plik CityGML 3.0 (`.gml.gz`, `13,60 MB`):** `viewer/data/warszawa_mokotow_citygml3.gml.gz`
+- **Raport walidacji XSD OGC CityGML 3.0:** `output/validation_report.json` (`valid: true`, **0 błędów**, `176 454` elementów sprawdzonych wobec oficjalnych XSD, `384 819` unikalnych `gml:id`, `2 209 319` wierzchołków 3D)
 
 ## Modularna architektura potoku (`pipeline/`)
 
@@ -17,8 +17,8 @@ Kod rozdzielono według **źródeł danych** i **warstw tematycznych CityGML 3.0
   - `relief.py` (`dem:TINRelief`): model terenu ze Skarpą Warszawską (`Δ 40,2 m`) i analityczną siatką wysokości.
   - `buildings.py` (`bldg:Building`): `13 406` budynków `OT_BUBD_A` (Master Geometry) + wysokości `NMPT`/kondygnacje.
   - `transportation.py` (`tran:Road`, `tran:Railway`, `tran:Square`, `tran:Intersection`):
-    - **Pasy ruchu (`granularity="lane"`):** `6 167` odcinków `OT_SKJZ_L` podzielonych na `10 463` osobnych pasów `tran:TrafficSpace` (`lanes`, `bus:lanes`, `turn:lanes`, linie segregacyjne, `31` odcinków buspasów) + `2 198` dróg rowerowych (`OT_SKRP_L` + `cycleway`).
-    - **Pojedyncze nitki torowe (`tran:Railway`):** `379` pojedynczych torów `OSM` przyciętych do bufora `15 m` wokół `OT_SKTR_L` (podsypka `+0,09 m`, podkłady `+0,105 m`, podwójne szyny `1435 mm` na `+0,12 m`).
+    - **Pasy ruchu (`granularity="lane"`):** `6 167` odcinków `OT_SKJZ_L` (zagęszczonych co `≤ 2,0 m` przed próbkowaniem NMT) podzielonych na `10 854` pasów `tran:TrafficSpace` z geometrycznym wycięciem (`difference`) korytarza `3,2 m` wokół nakładających się torów OSM (`347` wyciętych pasów + `85` węzłów, m.in. ul. Rakowiecka) + `2 198` dróg rowerowych (`OT_SKRP_L` + `cycleway`).
+    - **Czynne pojedyncze torowiska (`tran:Railway`):** `367` czynnych torów OSM (`railway=tram|rail` bez `proposed`/`construction`/`disused`/`abandoned`/`razed`) w granicach `OT_ADMS_A` bez przyciągania do `OT_SKTR_L` (`25` nowych/niezależnych nitek `> 20 m` od BDOT10k, w tym ul. Rakowiecka), zagęszczonych co `≤ 2,0 m`, z podsypką `+0,09 m`, podkładami `+0,105 m` i szynami 3D `NMT + 0,12 m` (`polygonOffsetFactor: -4`).
     - **Pasy zieleni / wyspy (`tran:AuxiliaryTrafficArea`):** `249` wysp `OT_PTKM_A ∩ OT_PTTR_A` (`+0,036 m`) oraz `528` terenów `OT_PTKM_A`/`OT_PTPL_A`.
   - `vegetation.py` (`veg:SolitaryVegetationObject`, `veg:PlantCover`):
     - `5 201` rzeczywistych drzew i pomników przyrody z `BDOT10k OT_OIPR_P` (`65` pomników przyrody, `850` iglastych, `4 286` liściastych; wysokości `NMPT - NMT` w zakresie `4–22 m`, renderowane w 4 `InstancedMesh`).
@@ -35,7 +35,7 @@ Kod rozdzielono według **źródeł danych** i **warstw tematycznych CityGML 3.0
 - Pasy zieleni i wyspy (`OT_PTKM_A ∩ OT_PTTR_A`): `Z + 0,036 m` (`polygonOffsetFactor: -1.2`)
 - Drogi rowerowe i ciągi piesze (`OT_SKRP_L` + `cycleway`): `Z + 0,045 m` (`polygonOffsetFactor: -1.5`)
 - Jezdnie, pasy ruchu i węzły (`OT_SKJZ_L`): `Z + 0,06 m` (`polygonOffsetFactor: -2`), linie pasów `+0,072 m`
-- Pojedyncze torowiska (`OSM ∩ OT_SKTR_L`): podsypka `Z + 0,09 m` (`polygonOffsetFactor: -3`), podkłady `+0,105 m`, szyny `+0,12 m`
+- Pojedyncze torowiska (`OSM w OT_ADMS_A`, densify `≤ 2,0 m`): podsypka `Z + 0,09 m` (`polygonOffsetFactor: -3`), podkłady `+0,105 m`, szyny 3D `Z + 0,12 m` (`polygonOffsetFactor: -4`)
 - Perony przystankowe (`frn:CityFurniture`): `Z + 0,15 m`
 
 ## Przebudowa i uruchomienie lokalne

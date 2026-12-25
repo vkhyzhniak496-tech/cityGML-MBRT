@@ -21,20 +21,25 @@ from pipeline.geo_utils import parse_iso_dt, wgs84_to_2180
 
 
 def is_planned_or_construction(tags):
-    """Strictly reject any proposed/planned/under-construction OSM feature."""
+    """Strictly reject any proposed/planned/under-construction/disused/abandoned/razed OSM feature."""
     if not tags:
         return False
-    if "proposed" in tags or "construction" in tags:
+    bad_keys = (
+        "proposed", "construction", "disused", "abandoned", "razed", "demolished",
+        "proposed:railway", "construction:railway", "disused:railway", "abandoned:railway", "razed:railway",
+    )
+    if any(k in tags for k in bad_keys):
         return True
-    if tags.get("subway") in ("proposed", "construction"):
+    bad_vals = ("proposed", "construction", "abandoned", "disused", "razed", "demolished")
+    if tags.get("subway") in bad_vals:
         return True
-    if tags.get("railway") in ("proposed", "construction", "abandoned", "disused"):
+    if tags.get("railway") in bad_vals:
         return True
-    if tags.get("highway") in ("proposed", "construction"):
+    if tags.get("highway") in bad_vals:
         return True
-    if tags.get("station") in ("proposed", "construction"):
+    if tags.get("station") in bad_vals:
         return True
-    if tags.get("public_transport") in ("proposed", "construction"):
+    if tags.get("public_transport") in bad_vals:
         return True
     return False
 
@@ -139,7 +144,8 @@ class OSMSource:
                 self.roads.append(dict(rec_base, geom=LineString(pts)))
 
             rw = tags.get("railway", "")
-            if rw in ("tram", "rail", "subway") and wid not in seen_way_ids["rail"]:
+            # Active surface tram and rail tracks ONLY (no subway tunnels, no proposed/construction/disused/abandoned/razed)
+            if rw in ("tram", "rail") and wid not in seen_way_ids["rail"]:
                 seen_way_ids["rail"].add(wid)
                 self.rails.append(dict(rec_base, railway_type=rw, geom=LineString(pts)))
 

@@ -325,11 +325,11 @@
 
     <div class="preset-grid" style="margin-bottom:6px;">
       <button class="preset-btn" data-cam="district">🗺 Cały Mokotów</button>
-      <button class="preset-btn" data-cam="sobieskiego">🚊 Sobieskiego (Tory/Wiaty)</button>
+      <button class="preset-btn" data-cam="rakowiecka">🚋 ul. Rakowiecka (OSM)</button>
+      <button class="preset-btn" data-cam="sobieskiego">🚊 Sobieskiego (Wiaty)</button>
       <button class="preset-btn" data-cam="skarpa">⛰ Skarpa &amp; Parki</button>
       <button class="preset-btn" data-cam="sluzewiec">🏢 Służewiec</button>
       <button class="preset-btn" data-cam="wilanowska">🚇 Metro Wilanowska</button>
-      <button class="preset-btn" data-cam="czerniakow">💧 Czerniaków</button>
     </div>
 
     <div class="sec-title"><span>Podkład terenu (dem:TINRelief)</span></div>
@@ -449,7 +449,7 @@ const LAYER_DEFS = [
   { key: 'paths',         label: 'Drogi rowerowe & piesze',   mod: 'OT_SKRP_L + cycleway',       z: '+0.045m', color: '#dc2626' },
   { key: 'roads',         label: 'Jezdnie i pasy (SKJZ+OSM)', mod: 'tran:Road (lane)',           z: '+0.06m',  color: '#475569' },
   { key: 'intersections', label: 'Węzły drogowe (przycięte)', mod: 'tran:Intersection',          z: '+0.06m',  color: '#38bdf8' },
-  { key: 'trams',         label: 'Pojedyncze tory i szyny',   mod: 'tran:Railway (OSM∩SKTR)',    z: '+0.09m',  color: '#a8a29e' },
+  { key: 'trams',         label: 'Czynne tory i szyny (OSM)', mod: 'tran:Railway (≤2m dens.)',  z: '+0.12m',  color: '#f8fafc' },
   { key: 'buildings',     label: 'Budynki 3D (OT_BUBD_A)',    mod: 'bldg:Building',              z: 'NMPT',    color: '#eab308' },
   { key: 'trees',         label: 'Drzewa i pomniki (OIPR_P)', mod: 'veg:SolitaryVegetation',     z: 'NMT',     color: '#22c55e' },
   { key: 'water',         label: 'Wody (Wisła, Czerniak.)',   mod: 'wtr:WaterBody',              z: 'NMT',     color: '#0284c7' },
@@ -619,7 +619,10 @@ const SHARED_MAT = {
     polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
   }),
   sleeper: new THREE.LineBasicMaterial({ color: 0x92400e }),
-  rail: new THREE.LineBasicMaterial({ color: 0xf8fafc }),
+  rail: new THREE.MeshBasicMaterial({
+    color: 0xf8fafc, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+  }),
   bldgWall: new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 1.0, side: THREE.DoubleSide }),
   bldgRoof: new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 1.0, side: THREE.DoubleSide }),
   water: new THREE.MeshLambertMaterial({
@@ -1105,7 +1108,7 @@ async function loadTile(tileInfo) {
       const tg = new THREE.Group();
       tg.add(makeTriMesh(trPos, SHARED_MAT.tramBallast, 6));
       if (slPos.length > 0) tg.add(makeLineSegments(slPos, SHARED_MAT.sleeper, 7));
-      if (rlPos.length > 0) tg.add(makeLineSegments(rlPos, SHARED_MAT.rail, 7));
+      if (rlPos.length > 0) tg.add(makeTriMesh(rlPos, SHARED_MAT.rail, 7));
       tg.visible = LAYER_STATE.trams; grp.add(tg); layers.trams = tg;
     }
 
@@ -1279,7 +1282,8 @@ function showDistrictSummary() {
       'Zakres NMT (Skarpa)': `${m.z_min_terrain} – ${m.z_max_terrain} m n.p.m.`,
       'Budynki (OT_BUBD_A)': `${c.buildings.toLocaleString('pl-PL')} (BDOT10k Master)`,
       'Pasy ruchu (granularity=lane)': `${c.lane_traffic_spaces.toLocaleString('pl-PL')} pasów (${c.road_segments.toLocaleString('pl-PL')} odc., ${c.bus_lane_segments} buspasów)`,
-      'Pojedyncze tory (OSM∩SKTR)': `${c.individual_tracks} nitek (szyny + podkłady + podsypka)`,
+      'Pojedyncze tory (OSM ADMS)': `${c.individual_tracks} nitek (${c.independent_osm_tracks ?? 0} niezależnych >20m od BDOT, densify ≤2m)`,
+      'Wycięcie jezdni (3.2m diff)': `${c.carved_road_lanes ?? 0} pasów + ${c.carved_intersections ?? 0} węzłów (szyny NMT+0.12m)`,
       'Drogi rowerowe / pasy zieleni': `${c.cycleways.toLocaleString('pl-PL')} DDR / ${c.green_medians} wysp PTKM∩PTTR`,
       'Zieleń wysoka (OT_OIPR_P)': `${c.trees_total.toLocaleString('pl-PL')} drzew (${c.trees_monuments} pomników przyrody, ${c.trees_coniferous} iglastych)`,
       'Pokrycie roślinne (PlantCover)': `${c.plant_covers} poligonów (PTLZ/PTTR/PTUT/KUSK)`,
@@ -1392,7 +1396,7 @@ async function init() {
   ovTramGroup = new THREE.Group();
   const ovTPos = sliceTyped(ovBuf, toc.ov_tram_pos), ovRlPos = sliceTyped(ovBuf, toc.ov_rail_pos);
   if (ovTPos.length > 0) ovTramGroup.add(makeTriMesh(ovTPos, SHARED_MAT.tramBallast, 6));
-  if (ovRlPos.length > 0) ovTramGroup.add(makeLineSegments(ovRlPos, SHARED_MAT.rail, 7));
+  if (ovRlPos.length > 0) ovTramGroup.add(makeTriMesh(ovRlPos, SHARED_MAT.rail, 7));
   baseGroups.overview.add(ovTramGroup);
 
   const ovWPos = sliceTyped(ovBuf, toc.ov_wall_pos), ovRfPos = sliceTyped(ovBuf, toc.ov_roof_pos);
@@ -1614,7 +1618,10 @@ document.querySelectorAll('[data-cam]').forEach(btn => {
     closeDrawers();
     const k = btn.dataset.cam;
     if (k === 'district') flyTo(IS_MOBILE ? [1800, 3400, 5600] : [1600, 2600, 4400], [0, 20, 0]);
-    else if (k === 'sluzewiec') { const [x,z] = findOsiedle('Służewiec'); flyTo([x+450, 360, z+600], [x, 30, z]); }
+    else if (k === 'rakowiecka') {
+      const x = 637760 - INDEX.meta.center_e, z = -(483170 - INDEX.meta.center_n);
+      flyTo([x+180, 125, z+220], [x, 30, z]);
+    } else if (k === 'sluzewiec') { const [x,z] = findOsiedle('Służewiec'); flyTo([x+450, 360, z+600], [x, 30, z]); }
     else if (k === 'skarpa') { const [x,z] = findOsiedle('Królikarnia'); flyTo([x+520, 240, z+320], [x, 26, z]); }
     else if (k === 'sobieskiego') {
       const x = 639820 - INDEX.meta.center_e, z = -(482500 - INDEX.meta.center_n);
