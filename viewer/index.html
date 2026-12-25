@@ -2,27 +2,31 @@
 <html lang="pl">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Dzielnica Mokotów (OT_ADMS_A) — Model 3D CityGML 3.0 (R-Tree / GitHub Pages)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#080d16" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<title>Dzielnica Mokotów (OT_ADMS_A) — Model 3D CityGML 3.0</title>
 <style>
   :root {
     --bg: #080d16;
-    --panel: rgba(13, 20, 33, 0.88);
+    --panel: rgba(13, 20, 33, 0.90);
     --panel-border: rgba(148, 163, 184, 0.22);
     --text: #e2e8f0;
     --muted: #94a3b8;
     --accent: #38bdf8;
     --ok: #22c55e;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    --safe-t: env(safe-area-inset-top, 0px);
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body {
-    width: 100%; height: 100%; overflow: hidden;
+    width: 100%; height: 100%; height: 100dvh; overflow: hidden;
     background: var(--bg); color: var(--text);
     font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-    font-size: 13px;
+    font-size: 13px; overscroll-behavior: none;
   }
-  #canvas-wrap { position: fixed; inset: 0; }
-  canvas { display: block; width: 100%; height: 100%; }
+  #canvas-wrap { position: fixed; inset: 0; touch-action: none; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
   .glass {
     background: var(--panel);
@@ -34,30 +38,31 @@
   }
 
   #topbar {
-    position: fixed; top: 10px; left: 10px; right: 10px;
+    position: fixed; top: calc(10px + var(--safe-t)); left: 10px; right: 10px;
     display: flex; align-items: center; justify-content: space-between;
     padding: 9px 14px; gap: 10px; z-index: 20;
   }
-  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .brand-badge {
     background: linear-gradient(135deg, #0284c7, #2563eb);
     color: #fff; font-weight: 700; font-size: 11px; letter-spacing: 0.05em;
-    padding: 4px 8px; border-radius: 6px; white-space: nowrap;
+    padding: 4px 8px; border-radius: 6px; white-space: nowrap; flex-shrink: 0;
   }
   .eco-badge {
     background: rgba(34, 197, 94, 0.16); color: #86efac;
     border: 1px solid rgba(34, 197, 94, 0.35);
-    font-size: 10.5px; font-weight: 600; padding: 3px 7px; border-radius: 6px; white-space: nowrap;
+    font-size: 10.5px; font-weight: 600; padding: 3px 7px; border-radius: 6px; white-space: nowrap; flex-shrink: 0;
   }
-  .brand h1 { font-size: 14.5px; font-weight: 650; }
-  .brand .sub { font-size: 11px; color: var(--muted); }
+  .brand-txt { min-width: 0; }
+  .brand h1 { font-size: 14.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brand .sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .top-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .btn {
     background: rgba(30, 41, 59, 0.85); color: var(--text);
     border: 1px solid rgba(148, 163, 184, 0.25);
     padding: 5px 9px; border-radius: 7px; font-size: 11.5px;
     cursor: pointer; transition: all 0.15s; text-decoration: none;
-    display: inline-flex; align-items: center; gap: 4px;
+    display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
   }
   .btn:hover { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); color: #fff; }
   .btn.active { background: rgba(56, 189, 248, 0.28); border-color: var(--accent); color: #fff; font-weight: 600; }
@@ -66,9 +71,18 @@
 
   #left-panel {
     position: fixed; top: 70px; left: 10px; bottom: 48px; width: 308px;
-    display: flex; flex-direction: column; overflow: hidden; z-index: 15;
+    display: flex; flex-direction: column; overflow: hidden; z-index: 25;
   }
-  .panel-scroll { overflow-y: auto; padding: 11px 13px; flex: 1; }
+  .drawer-head {
+    display: none; align-items: center; justify-content: space-between;
+    padding: 10px 14px 8px; border-bottom: 1px solid var(--panel-border);
+    font-weight: 650; font-size: 13.5px;
+  }
+  .drawer-handle {
+    display: none; width: 38px; height: 4px; border-radius: 99px;
+    background: rgba(148,163,184,0.45); margin: 8px auto 2px; flex-shrink: 0;
+  }
+  .panel-scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 11px 13px; flex: 1; }
   .panel-scroll::-webkit-scrollbar { width: 5px; }
   .panel-scroll::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.3); border-radius: 4px; }
 
@@ -87,10 +101,11 @@
 
   .layer-row {
     display: flex; align-items: center; justify-content: space-between;
-    padding: 4px 5px; border-radius: 6px; cursor: pointer;
+    padding: 5px 6px; border-radius: 6px; cursor: pointer;
   }
   .layer-row:hover { background: rgba(255,255,255,0.05); }
-  .layer-row label { display: flex; align-items: center; gap: 7px; cursor: pointer; flex: 1; }
+  .layer-row label { display: flex; align-items: center; gap: 8px; cursor: pointer; flex: 1; }
+  .layer-row input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); flex-shrink: 0; }
   .swatch { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
   .count-pill {
     font-size: 10px; color: var(--muted);
@@ -102,37 +117,37 @@
   .seg-group { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; margin-bottom: 5px; }
   .seg-btn {
     background: rgba(30,41,59,0.7); border: 1px solid rgba(148,163,184,0.2);
-    color: var(--muted); padding: 5px 6px; border-radius: 6px;
-    font-size: 11px; cursor: pointer; text-align: center;
+    color: var(--muted); padding: 7px 6px; border-radius: 7px;
+    font-size: 11.5px; cursor: pointer; text-align: center;
   }
   .seg-btn:hover { color: #fff; border-color: rgba(148,163,184,0.45); }
   .seg-btn.active { background: rgba(56,189,248,0.24); border-color: var(--accent); color: #fff; font-weight: 600; }
 
   select {
-    width: 100%; background: rgba(15, 23, 42, 0.92); color: var(--text);
-    border: 1px solid rgba(148,163,184,0.3); border-radius: 7px;
-    padding: 6px 8px; font-size: 12px; cursor: pointer; margin-bottom: 6px;
+    width: 100%; background: rgba(15, 23, 42, 0.94); color: var(--text);
+    border: 1px solid rgba(148,163,184,0.3); border-radius: 8px;
+    padding: 8px 10px; font-size: 12.5px; cursor: pointer; margin-bottom: 6px;
   }
 
-  .slider-row { margin: 7px 0; }
-  .slider-row .sl-head { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 2px; color: var(--muted); }
+  .slider-row { margin: 8px 0; }
+  .slider-row .sl-head { display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 3px; color: var(--muted); }
   .slider-row .sl-head span:last-child { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
-  input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; height: 22px; }
 
-  .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
   .preset-btn {
     background: rgba(30,41,59,0.65); border: 1px solid rgba(148,163,184,0.18);
-    color: var(--text); padding: 5px 6px; border-radius: 6px; font-size: 10.8px;
+    color: var(--text); padding: 7px 7px; border-radius: 7px; font-size: 11px;
     cursor: pointer; text-align: left;
   }
   .preset-btn:hover { background: rgba(56,189,248,0.2); border-color: var(--accent); }
 
-  .legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 6px; margin-top: 4px; }
+  .legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 6px; margin-top: 4px; }
   .legend-item { display: flex; align-items: center; gap: 5px; font-size: 10.8px; color: var(--muted); }
 
   #right-panel {
     position: fixed; top: 70px; right: 10px; width: 342px; max-height: calc(100vh - 122px);
-    display: flex; flex-direction: column; overflow: hidden; z-index: 15;
+    display: flex; flex-direction: column; overflow: hidden; z-index: 25;
   }
   .insp-header {
     padding: 11px 13px; border-bottom: 1px solid var(--panel-border);
@@ -146,14 +161,14 @@
   .insp-title { font-size: 13.8px; font-weight: 650; line-height: 1.25; }
   .insp-id { font-family: ui-monospace, Consolas, monospace; font-size: 10.8px; color: var(--muted); margin-top: 2px; }
   .close-btn {
-    background: none; border: none; color: var(--muted); font-size: 18px;
-    cursor: pointer; line-height: 1; padding: 2px 5px; border-radius: 4px;
+    background: rgba(255,255,255,0.06); border: none; color: var(--text); font-size: 18px;
+    cursor: pointer; line-height: 1; padding: 4px 8px; border-radius: 6px;
   }
-  .close-btn:hover { color: #fff; background: rgba(255,255,255,0.08); }
+  .close-btn:hover { background: rgba(255,255,255,0.14); }
 
   .kv-table { width: 100%; border-collapse: collapse; margin-bottom: 9px; }
   .kv-table tr { border-bottom: 1px solid rgba(148,163,184,0.1); }
-  .kv-table td { padding: 3.5px 2px; vertical-align: top; font-size: 11.8px; }
+  .kv-table td { padding: 4px 2px; vertical-align: top; font-size: 12px; }
   .kv-table td:first-child { color: var(--muted); width: 45%; padding-right: 6px; }
   .kv-table td:last-child { color: var(--text); font-weight: 500; word-break: break-word; }
 
@@ -161,7 +176,7 @@
     background: rgba(2, 6, 23, 0.8); border: 1px solid rgba(148,163,184,0.18);
     border-radius: 8px; padding: 7px 9px; font-family: ui-monospace, Consolas, monospace;
     font-size: 10.2px; line-height: 1.42; color: #a5f3fc;
-    overflow-x: auto; white-space: pre; max-height: 200px; overflow-y: auto;
+    overflow-x: auto; white-space: pre; max-height: 180px; overflow-y: auto;
   }
 
   #statusbar {
@@ -173,17 +188,6 @@
   #statusbar strong { color: var(--text); font-variant-numeric: tabular-nums; }
   .status-pills { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 
-  #loader {
-    position: fixed; inset: 0; background: #080d16; z-index: 100;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-    transition: opacity 0.3s ease;
-  }
-  .spinner {
-    width: 36px; height: 36px; border: 3px solid rgba(56,189,248,0.2);
-    border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-
   #compass {
     position: fixed; bottom: 52px; right: 364px; width: 44px; height: 44px;
     border-radius: 50%; display: flex; align-items: center; justify-content: center;
@@ -192,6 +196,82 @@
   #compass-needle {
     font-weight: 800; font-size: 10.5px; color: #f43f5e;
     display: flex; flex-direction: column; align-items: center; line-height: 1;
+  }
+
+  /* Mobile Floating Bottom Dock & Backdrop (hidden on desktop) */
+  #mobile-dock { display: none; }
+  #mobile-backdrop {
+    display: none; position: fixed; inset: 0; background: rgba(2, 6, 23, 0.5); z-index: 24;
+  }
+  #mobile-backdrop.open { display: block; }
+
+  #loader {
+    position: fixed; inset: 0; background: #080d16; z-index: 100;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    padding: 20px; text-align: center; transition: opacity 0.3s ease;
+  }
+  .spinner {
+    width: 36px; height: 36px; border: 3px solid rgba(56,189,248,0.2);
+    border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* -------------------------------------------------------------------------
+     RESPONSIVE MOBILE LAYOUT (phones & small tablets <= 860px)
+     Full-bleed 3D canvas + slim top bar + bottom thumb dock + slide-up sheets
+     ------------------------------------------------------------------------- */
+  @media (max-width: 860px) {
+    #topbar {
+      flex-direction: column; align-items: stretch;
+      padding: 7px 10px; gap: 6px; top: calc(6px + var(--safe-t)); left: 6px; right: 6px;
+      border-radius: 10px;
+    }
+    .brand { gap: 7px; }
+    .brand h1 { font-size: 13px; }
+    .brand .sub, .eco-badge { display: none; }
+    .top-actions {
+      flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch;
+      scrollbar-width: none; padding-bottom: 1px; gap: 5px;
+    }
+    .top-actions::-webkit-scrollbar { display: none; }
+    .btn { padding: 6px 9px; font-size: 11px; flex-shrink: 0; }
+
+    #statusbar { display: none; }
+
+    #compass {
+      top: calc(92px + var(--safe-t)); bottom: auto; right: 10px;
+      width: 38px; height: 38px;
+    }
+
+    /* Slide-up bottom sheets for Left & Right panels */
+    #left-panel, #right-panel {
+      top: auto; left: 0; right: 0; bottom: 0; width: 100%;
+      max-height: 66dvh; border-radius: 16px 16px 0 0;
+      padding-bottom: var(--safe-b);
+      transform: translateY(105%);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 30;
+    }
+    #left-panel.open, #right-panel.open { transform: translateY(0); }
+    .drawer-handle { display: block; }
+    #left-panel .drawer-head { display: flex; }
+
+    /* Thumb-reachable Bottom Dock */
+    #mobile-dock {
+      display: flex; position: fixed;
+      left: 10px; right: 10px; bottom: calc(10px + var(--safe-b));
+      z-index: 22; padding: 6px; gap: 6px;
+      justify-content: space-between; align-items: center;
+    }
+    .dock-btn {
+      flex: 1; background: rgba(30, 41, 59, 0.85); color: var(--text);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 9px; padding: 10px 6px; font-size: 12px; font-weight: 600;
+      display: flex; align-items: center; justify-content: center; gap: 5px;
+      cursor: pointer; min-height: 42px;
+    }
+    .dock-btn.active { background: rgba(56, 189, 248, 0.28); border-color: var(--accent); color: #fff; }
+    .dock-btn.icon-only { flex: 0 0 46px; padding: 10px 0; }
   }
 </style>
 <script type="importmap">
@@ -207,38 +287,44 @@
 
 <div id="loader">
   <div class="spinner"></div>
-  <div style="font-size:14.5px;font-weight:650;">Ładowanie indeksu STR R-Tree (Mokotów CityGML 3.0)…</div>
-  <div style="font-size:12px;color:#94a3b8;">Tryb energooszczędny • Streaming kafelków • GitHub Pages Ready</div>
+  <div style="font-size:14.5px;font-weight:650;">Ładowanie Mokotowa 3D (CityGML 3.0)…</div>
+  <div style="font-size:12px;color:#94a3b8;">STR R-Tree • 0% CPU w spoczynku • Tryb mobilny &amp; desktop</div>
 </div>
 
 <div id="canvas-wrap"></div>
+<div id="mobile-backdrop"></div>
 
 <header id="topbar" class="glass">
   <div class="brand">
-    <span class="brand-badge">OGC CityGML 3.0</span>
+    <span class="brand-badge">CityGML 3.0</span>
     <span class="eco-badge">R-Tree • 0% CPU idle</span>
-    <div>
-      <h1>Dzielnica Mokotów (OT_ADMS_A: 35,39 km²) — Zabudowa i Ciągi Komunikacyjne 3D</h1>
-      <div class="sub">Master: BDOT10k • GUGiK NMT/NMPT/Orto • Słownik OSM • Kafelki STR R-Tree (GitHub Pages)</div>
+    <div class="brand-txt">
+      <h1>Mokotów (OT_ADMS_A: 35,39 km²) — Model 3D</h1>
+      <div class="sub">BDOT10k Master • GUGiK NMT/NMPT/Orto • Słownik OSM • STR R-Tree</div>
     </div>
   </div>
   <div class="top-actions">
-    <button class="btn active" data-mode="urban">🏙 Zabudowa + Komunikacja</button>
-    <button class="btn" data-mode="transport">🚦 Analiza komunikacji</button>
-    <button class="btn" data-mode="semantic">📐 Semantyka CityGML 3.0</button>
-    <button class="btn" data-mode="height">⛰ Skarpa + Wysokości</button>
-    <a class="btn primary" href="./data/warszawa_mokotow_citygml3.gml.gz" download="warszawa_mokotow_citygml3.gml.gz">⬇ CityGML 3.0 (.gml.gz)</a>
+    <button class="btn active" data-mode="urban">🏙 Zabudowa</button>
+    <button class="btn" data-mode="transport">🚦 Komunikacja</button>
+    <button class="btn" data-mode="semantic">📐 Semantyka</button>
+    <button class="btn" data-mode="height">⛰ Skarpa</button>
+    <a class="btn primary" href="./data/warszawa_mokotow_citygml3.gml.gz" download="warszawa_mokotow_citygml3.gml.gz">⬇ .GML.GZ</a>
   </div>
 </header>
 
 <aside id="left-panel" class="glass">
+  <div class="drawer-handle"></div>
+  <div class="drawer-head">
+    <span>Warstwy, osiedla i ustawienia</span>
+    <button class="close-btn" id="close-left">✕</button>
+  </div>
   <div class="panel-scroll">
     <div class="sec-title"><span>Wydajność CPU &amp; R-Drzewo</span></div>
     <div class="perf-box">
-      <div>Render: <strong id="pf-render">Na żądanie (uśpiony — 0% CPU)</strong></div>
+      <div>Profil: <strong id="pf-profile">—</strong> | Render: <strong id="pf-render">Uśpiony</strong></div>
       <div>R-Tree kafle: <strong id="pf-tiles">0 wid. / 0 w cache / 36</strong></div>
-      <div>Poziom LOD: <strong id="pf-lod">Przegląd dzielnicy</strong></div>
-      <div>Picking R-Tree: <strong id="pf-pick">—</strong> | Draw calls: <strong id="pf-dc">—</strong></div>
+      <div>LOD: <strong id="pf-lod">Przegląd dzielnicy</strong></div>
+      <div>Picking: <strong id="pf-pick">—</strong> | Draw calls: <strong id="pf-dc">—</strong></div>
     </div>
 
     <div class="sec-title"><span>Przejdź do osiedla (OT_ADMS_A)</span></div>
@@ -246,11 +332,11 @@
 
     <div class="preset-grid" style="margin-bottom:6px;">
       <button class="preset-btn" data-cam="district">🗺 Cały Mokotów</button>
-      <button class="preset-btn" data-cam="sluzewiec">🏢 Służewiec (Mordor)</button>
-      <button class="preset-btn" data-cam="skarpa">⛰ Skarpa &amp; Królikarnia</button>
-      <button class="preset-btn" data-cam="sobieskiego">🚊 Węzeł Sobieskiego</button>
-      <button class="preset-btn" data-cam="wilanowska">🚇 Metro Wilanowska</button>
-      <button class="preset-btn" data-cam="czerniakow">💧 Jeziorko Czerniak.</button>
+      <button class="preset-btn" data-cam="sluzewiec">🏢 Służewiec</button>
+      <button class="preset-btn" data-cam="skarpa">⛰ Skarpa &amp; Król.</button>
+      <button class="preset-btn" data-cam="sobieskiego">🚊 Sobieskiego</button>
+      <button class="preset-btn" data-cam="wilanowska">🚇 Wilanowska</button>
+      <button class="preset-btn" data-cam="czerniakow">💧 Czerniaków</button>
     </div>
 
     <div class="sec-title"><span>Podkład terenu (dem:TINRelief)</span></div>
@@ -269,7 +355,7 @@
       <label><input type="checkbox" id="chk-rtree-boxes" /><span>Pokaż ramki liści R-Drzewa (MBR)</span></label>
     </div>
     <div class="layer-row" style="margin-bottom:4px;">
-      <label><input type="checkbox" id="chk-shadows" /><span>Cienie dynamiczne (wył. = mniej CPU/GPU)</span></label>
+      <label><input type="checkbox" id="chk-shadows" /><span>Cienie dynamiczne (wył. = mniej baterii)</span></label>
     </div>
     <div class="slider-row">
       <div class="sl-head"><span>Przewyższenie NMT (Skarpa)</span><span id="val-exag">1.50×</span></div>
@@ -289,13 +375,17 @@
 </aside>
 
 <aside id="right-panel" class="glass">
+  <div class="drawer-handle"></div>
   <div class="insp-header">
     <div>
       <div class="insp-module" id="insp-module">core:CityModel</div>
       <div class="insp-title" id="insp-title">Dzielnica Mokotów (OT_ADMS_A)</div>
-      <div class="insp-id" id="insp-id">Przybliż na dowolne osiedle i kliknij obiekt 3D</div>
+      <div class="insp-id" id="insp-id">Przybliż i dotknij dowolny obiekt 3D</div>
     </div>
-    <button class="close-btn" id="insp-reset" title="Podsumowanie dzielnicy">↺</button>
+    <div style="display:flex;gap:4px;">
+      <button class="close-btn" id="insp-reset" title="Podsumowanie dzielnicy">↺</button>
+      <button class="close-btn" id="close-right" title="Zamknij">✕</button>
+    </div>
   </div>
   <div class="panel-scroll" id="insp-body"></div>
 </aside>
@@ -303,6 +393,13 @@
 <div id="compass" class="glass">
   <div id="compass-needle"><span>▲</span><span>N</span></div>
 </div>
+
+<!-- Mobile Bottom Dock -->
+<nav id="mobile-dock" class="glass">
+  <button class="dock-btn" id="dock-layers">☰ Warstwy</button>
+  <button class="dock-btn" id="dock-inspector">ℹ Inspektor</button>
+  <button class="dock-btn icon-only" id="dock-reset" title="Cały Mokotów">🗺</button>
+</nav>
 
 <footer id="statusbar" class="glass">
   <div class="status-pills">
@@ -317,6 +414,9 @@
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const IS_MOBILE = window.matchMedia('(max-width: 860px)').matches || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+document.getElementById('pf-profile').textContent = IS_MOBILE ? 'Mobile Eco (RAM/GPU)' : 'Desktop Eco';
 
 const BLDG_PALETTE = [
   { key: 'residential', hex: 0xeab308, label: 'Mieszkalne' },
@@ -365,28 +465,76 @@ const legR = document.getElementById('legend-road');
 for (const c of ROAD_PALETTE) legR.innerHTML += `<div class="legend-item"><span class="swatch" style="background:#${c.hex.toString(16).padStart(6,'0')}"></span><span>${c.label}</span></div>`;
 
 // ---------------------------------------------------------------------------
-// Low-CPU Three.js Renderer (pixelRatio <= 1.5, MeshLambertMaterial, On-Demand Render!)
+// Mobile Drawer Helpers
+// ---------------------------------------------------------------------------
+const leftPanel = document.getElementById('left-panel');
+const rightPanel = document.getElementById('right-panel');
+const backdrop = document.getElementById('mobile-backdrop');
+const dockLayers = document.getElementById('dock-layers');
+const dockInspector = document.getElementById('dock-inspector');
+
+function closeDrawers() {
+  leftPanel.classList.remove('open');
+  rightPanel.classList.remove('open');
+  backdrop.classList.remove('open');
+  dockLayers.classList.remove('active');
+  dockInspector.classList.remove('active');
+}
+function openDrawer(which) {
+  const already = (which === 'left' && leftPanel.classList.contains('open')) || (which === 'right' && rightPanel.classList.contains('open'));
+  closeDrawers();
+  if (already) return;
+  if (which === 'left') { leftPanel.classList.add('open'); dockLayers.classList.add('active'); }
+  else { rightPanel.classList.add('open'); dockInspector.classList.add('active'); }
+  backdrop.classList.add('open');
+}
+
+dockLayers.addEventListener('click', () => openDrawer('left'));
+dockInspector.addEventListener('click', () => openDrawer('right'));
+backdrop.addEventListener('click', closeDrawers);
+document.getElementById('close-left').addEventListener('click', closeDrawers);
+document.getElementById('close-right').addEventListener('click', closeDrawers);
+document.getElementById('dock-reset').addEventListener('click', () => {
+  closeDrawers();
+  flyTo(IS_MOBILE ? [1800, 3400, 5600] : [1600, 2600, 4400], [0, 20, 0]);
+});
+
+// ---------------------------------------------------------------------------
+// Mobile-Optimized Three.js Renderer (no MSAA on phone, DPR <= 1.0 on phone)
 // ---------------------------------------------------------------------------
 const wrap = document.getElementById('canvas-wrap');
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+const renderer = new THREE.WebGLRenderer({
+  antialias: !IS_MOBILE,
+  powerPreference: 'low-power',
+  preserveDrawingBuffer: false,
+});
+renderer.setPixelRatio(IS_MOBILE ? Math.min(window.devicePixelRatio || 1, 1.0) : Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = false; // Off by default for ultra-low CPU/GPU; toggleable!
+renderer.shadowMap.enabled = false;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.type = THREE.BasicShadowMap;
 wrap.appendChild(renderer.domElement);
 
+renderer.domElement.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  document.getElementById('pf-render').textContent = 'Kontekst GPU wstrzymany';
+});
+renderer.domElement.addEventListener('webglcontextrestored', () => scheduleRender());
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b1220);
 
-const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 4.0, 26000);
-camera.position.set(1600, 2600, 4400);
+const camera = new THREE.PerspectiveCamera(IS_MOBILE ? 52 : 45, window.innerWidth / window.innerHeight, 5.0, 26000);
+camera.position.set(IS_MOBILE ? 1800 : 1600, IS_MOBILE ? 3400 : 2600, IS_MOBILE ? 5600 : 4400);
 
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = false; // Zero residual damping spin -> instant 0% CPU when mouse released!
+controls.enableDamping = false;
 controls.maxPolarAngle = Math.PI / 2 - 0.02;
-controls.minDistance = 60;
-controls.maxDistance = 12000;
+controls.minDistance = 70;
+controls.maxDistance = 14000;
+controls.rotateSpeed = IS_MOBILE ? 0.65 : 0.85;
+controls.zoomSpeed = IS_MOBILE ? 0.9 : 1.0;
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 controls.target.set(0, 20, 0);
 
 const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 0.95);
@@ -407,7 +555,6 @@ const worldRoot = new THREE.Group();
 worldRoot.scale.y = 1.5;
 scene.add(worldRoot);
 
-// Shared Lightweight Materials (reused across all 36 R-Tree tiles -> minimal shader switches!)
 const SHARED_MAT = {
   ptkm: new THREE.MeshLambertMaterial({
     color: 0x64748b, transparent: true, opacity: 0.48, side: THREE.DoubleSide,
@@ -442,7 +589,6 @@ const SHARED_MAT = {
   }),
 };
 
-// Scene Groups
 const baseGroups = {
   terrain: new THREE.Group(),
   border: new THREE.Group(),
@@ -464,11 +610,11 @@ let waterAABBs = null;
 let currentMode = 'urban';
 let currentExag = 1.5;
 
-// R-Tree Tile Streaming State (LRU Cache, max 18 tiles in RAM, max 4 concurrent fetches)
-const MAX_CACHED_TILES = 18;
-const MAX_CONCURRENT = 4;
-const DETAIL_DIST_THRESHOLD = 3600; // Stream full R-Tree tiles when camera distance < 3600 m
-const tileCache = new Map();        // tileId -> { id, bbox, group, layers, meta, aabbs, lastUsed, mode }
+// Mobile-adaptive R-Tree LRU memory budget (prevents iOS Safari / Android OOM!)
+const MAX_CACHED_TILES = IS_MOBILE ? 8 : 18;
+const MAX_CONCURRENT = IS_MOBILE ? 2 : 4;
+const DETAIL_DIST_THRESHOLD = IS_MOBILE ? 2700 : 3600;
+const tileCache = new Map();
 const pendingFetches = new Set();
 let activeFetches = 0;
 let currentVisibleTileIds = new Set();
@@ -491,7 +637,7 @@ function scheduleRender() {
 function renderFrame() {
   renderQueued = false;
   if (camAnim) {
-    camAnim.t = Math.min(1, camAnim.t + 0.06);
+    camAnim.t = Math.min(1, camAnim.t + 0.065);
     const s = 1 - Math.pow(1 - camAnim.t, 3);
     camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, s);
     controls.target.lerpVectors(camAnim.startTgt, camAnim.endTgt, s);
@@ -505,31 +651,23 @@ function renderFrame() {
 
   renderer.render(scene, camera);
   document.getElementById('pf-dc').textContent = renderer.info.render.calls;
-  document.getElementById('pf-render').textContent = 'Aktywna klatka…';
+  document.getElementById('pf-render').textContent = 'Aktywna…';
   clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => {
-    document.getElementById('pf-render').textContent = 'Uśpiony (0% CPU)';
-  }, 220);
+  idleTimer = setTimeout(() => { document.getElementById('pf-render').textContent = 'Uśpiony (0% CPU)'; }, 220);
 }
 
 // ---------------------------------------------------------------------------
-// STR R-Tree Spatial Query Functions (O(log N))
+// STR R-Tree Spatial Queries (O(log N))
 // ---------------------------------------------------------------------------
-function bboxIntersects(a, b) {
-  return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
-}
+function bboxIntersects(a, b) { return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1]; }
 
 function rtreeSearchBBox(node, queryBBox, out = []) {
   if (!node || !bboxIntersects(node.bbox, queryBBox)) return out;
-  if (node.leaf) {
-    if (node.tile) out.push(node.tile);
-    return out;
-  }
+  if (node.leaf) { if (node.tile) out.push(node.tile); return out; }
   for (const ch of node.children) rtreeSearchBBox(ch, queryBBox, out);
   return out;
 }
 
-// 2D Ray-AABB intersection (on XZ plane) for R-Tree traversal
 function rayIntersectsBBox2D(ox, oz, invDx, invDz, bbox) {
   const tx1 = (bbox[0] - ox) * invDx, tx2 = (bbox[2] - ox) * invDx;
   const tz1 = (bbox[1] - oz) * invDz, tz2 = (bbox[3] - oz) * invDz;
@@ -540,15 +678,11 @@ function rayIntersectsBBox2D(ox, oz, invDx, invDz, bbox) {
 
 function rtreeSearchRay(node, ox, oz, invDx, invDz, out = []) {
   if (!node || !rayIntersectsBBox2D(ox, oz, invDx, invDz, node.bbox)) return out;
-  if (node.leaf) {
-    if (node.tile) out.push(node.tile);
-    return out;
-  }
+  if (node.leaf) { if (node.tile) out.push(node.tile); return out; }
   for (const ch of node.children) rtreeSearchRay(ch, ox, oz, invDx, invDz, out);
   return out;
 }
 
-// Exact 3D Ray-AABB slab test -> returns distance t >= 0 or -1
 function rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, minX, minZ, maxX, maxZ, minY, maxY) {
   const tx1 = (minX - ox) * invDx, tx2 = (maxX - ox) * invDx;
   const ty1 = (minY - oy) * invDy, ty2 = (maxY - oy) * invDy;
@@ -558,7 +692,6 @@ function rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, minX, minZ, maxX, 
   return (tmax >= Math.max(0, tmin)) ? Math.max(0, tmin) : -1;
 }
 
-// Compute camera ground frustum 2D bbox [minX, minZ, maxX, maxZ]
 const _ndcCorners = [
   new THREE.Vector3(-1, -1, 0.5), new THREE.Vector3(1, -1, 0.5),
   new THREE.Vector3(-1,  1, 0.5), new THREE.Vector3(1,  1, 0.5),
@@ -567,46 +700,36 @@ const _ndcCorners = [
 function computeCameraGroundBBox() {
   camera.updateMatrixWorld();
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  const origin = camera.position;
-  const planeY = 20 * currentExag;
+  const origin = camera.position, planeY = 20 * currentExag;
+  const maxReach = IS_MOBILE ? 3000 : 4500;
   for (const c of _ndcCorners) {
     const p = c.clone().unproject(camera).sub(origin).normalize();
-    let t = (p.y < -0.02) ? (planeY - origin.y) / p.y : 2600;
-    t = Math.max(20, Math.min(t, 4500));
-    const gx = origin.x + p.x * t;
-    const gz = origin.z + p.z * t;
-    if (gx < minX) minX = gx;
-    if (gx > maxX) maxX = gx;
-    if (gz < minZ) minZ = gz;
-    if (gz > maxZ) maxZ = gz;
+    let t = (p.y < -0.02) ? (planeY - origin.y) / p.y : 2200;
+    t = Math.max(20, Math.min(t, maxReach));
+    const gx = origin.x + p.x * t, gz = origin.z + p.z * t;
+    if (gx < minX) minX = gx; if (gx > maxX) maxX = gx;
+    if (gz < minZ) minZ = gz; if (gz > maxZ) maxZ = gz;
   }
-  // Always include controls.target neighborhood
-  const tx = controls.target.x, tz = controls.target.z;
-  return [Math.min(minX, tx - 300) - 180, Math.min(minZ, tz - 300) - 180, Math.max(maxX, tx + 300) + 180, Math.max(maxZ, tz + 300) + 180];
+  const tx = controls.target.x, tz = controls.target.z, pad = IS_MOBILE ? 120 : 180;
+  return [Math.min(minX, tx - 260) - pad, Math.min(minZ, tz - 260) - pad, Math.max(maxX, tx + 260) + pad, Math.max(maxZ, tz + 260) + pad];
 }
 
 // ---------------------------------------------------------------------------
-// Analytic NMT Heightfield Lookup (0.005 ms — ZERO triangle raycasting!)
+// Analytic NMT Heightfield Lookup (0.005 ms)
 // ---------------------------------------------------------------------------
 function sampleHeightfield(localX, localZ) {
   if (!heightfield || !INDEX) return 90.0;
-  const hf = INDEX.heightfield;
-  const m = INDEX.meta;
-  const e = m.center_e + localX;
-  const n = m.center_n - localZ;
+  const hf = INDEX.heightfield, m = INDEX.meta;
+  const e = m.center_e + localX, n = m.center_n - localZ;
   if (e < hf.e_min || e > hf.e_max || n < hf.n_min || n > hf.n_max) return null;
   const u = (e - hf.e_min) / (hf.e_max - hf.e_min) * (hf.cols - 1);
   const v = (n - hf.n_min) / (hf.n_max - hf.n_min) * (hf.rows - 1);
   const c0 = Math.max(0, Math.min(hf.cols - 2, Math.floor(u)));
   const r0 = Math.max(0, Math.min(hf.rows - 2, Math.floor(v)));
-  const tx = u - c0, ty = v - r0;
-  const i00 = r0 * hf.cols + c0;
-  const z00 = heightfield[i00], z10 = heightfield[i00 + 1];
-  const z01 = heightfield[i00 + hf.cols], z11 = heightfield[i00 + hf.cols + 1];
-  return (1 - tx) * (1 - ty) * z00 + tx * (1 - ty) * z10 + (1 - tx) * ty * z01 + tx * ty * z11;
+  const tx = u - c0, ty = v - r0, i00 = r0 * hf.cols + c0;
+  return (1-tx)*(1-ty)*heightfield[i00] + tx*(1-ty)*heightfield[i00+1] + (1-tx)*ty*heightfield[i00+hf.cols] + tx*ty*heightfield[i00+hf.cols+1];
 }
 
-// Fast analytic ray-heightfield intersection (4 Newton/secant steps -> ~0.01 ms!)
 function probeTerrainAnalytic(ray) {
   if (!INDEX || !heightfield) return null;
   const o = ray.origin, d = ray.direction;
@@ -625,7 +748,7 @@ function probeTerrainAnalytic(ray) {
 }
 
 // ---------------------------------------------------------------------------
-// Helpers for Color & Mesh Building
+// Color & Geometry Helpers
 // ---------------------------------------------------------------------------
 function rampColor(t) {
   const c = new THREE.Color();
@@ -652,75 +775,53 @@ function makeTriMesh(posArr, mat, renderOrder, castShadow = false) {
 }
 
 function fillBuildingColors(geom, ids, bldgs, isRoof, mode) {
-  const fCount = ids.length;
-  const col = new Float32Array(fCount * 9);
-  const tmp = new THREE.Color();
+  const fCount = ids.length, col = new Float32Array(fCount * 9), tmp = new THREE.Color();
   for (let f = 0; f < fCount; f++) {
     const b = bldgs[ids[f]];
     if (mode === 'semantic') tmp.setHex(isRoof ? 0xc2410c : 0xe2e8f0);
     else if (mode === 'transport') tmp.setHex(isRoof ? 0x94a3b8 : 0xcbd5e1);
-    else if (mode === 'height') {
-      tmp.copy(rampColor(Math.min(1, b[5] / 60)));
-      if (isRoof) tmp.multiplyScalar(0.82);
-    } else {
-      tmp.setHex(BLDG_PALETTE[b[2]].hex);
-      if (isRoof) tmp.multiplyScalar(0.76);
-    }
+    else if (mode === 'height') { tmp.copy(rampColor(Math.min(1, b[5] / 60))); if (isRoof) tmp.multiplyScalar(0.82); }
+    else { tmp.setHex(BLDG_PALETTE[b[2]].hex); if (isRoof) tmp.multiplyScalar(0.76); }
     const k = f * 9;
-    col[k]=tmp.r; col[k+1]=tmp.g; col[k+2]=tmp.b;
-    col[k+3]=tmp.r; col[k+4]=tmp.g; col[k+5]=tmp.b;
-    col[k+6]=tmp.r; col[k+7]=tmp.g; col[k+8]=tmp.b;
+    col[k]=tmp.r; col[k+1]=tmp.g; col[k+2]=tmp.b; col[k+3]=tmp.r; col[k+4]=tmp.g; col[k+5]=tmp.b; col[k+6]=tmp.r; col[k+7]=tmp.g; col[k+8]=tmp.b;
   }
   geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
 }
 
 function fillRoadColors(geom, ccArr, mode) {
-  const fCount = ccArr.length;
-  const col = new Float32Array(fCount * 9);
-  const tmp = new THREE.Color();
+  const fCount = ccArr.length, col = new Float32Array(fCount * 9), tmp = new THREE.Color();
   for (let f = 0; f < fCount; f++) {
     const cc = ccArr[f];
     if (mode === 'transport') tmp.setHex((ROAD_PALETTE[cc] || ROAD_PALETTE[4]).hex);
     else if (mode === 'semantic') tmp.setHex(0x334155);
     else tmp.setHex(cc <= 1 ? 0x1e293b : (cc === 5 ? 0x0891b2 : 0x334155));
     const k = f * 9;
-    col[k]=tmp.r; col[k+1]=tmp.g; col[k+2]=tmp.b;
-    col[k+3]=tmp.r; col[k+4]=tmp.g; col[k+5]=tmp.b;
-    col[k+6]=tmp.r; col[k+7]=tmp.g; col[k+8]=tmp.b;
+    col[k]=tmp.r; col[k+1]=tmp.g; col[k+2]=tmp.b; col[k+3]=tmp.r; col[k+4]=tmp.g; col[k+5]=tmp.b; col[k+6]=tmp.r; col[k+7]=tmp.g; col[k+8]=tmp.b;
   }
   geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
 }
 
 function colorOverviewMeshes(mode) {
-  if (ovWallMesh && ovWallCat) {
-    const fc = ovWallCat.length, col = new Float32Array(fc * 9), tmp = new THREE.Color();
+  const colorOv = (mesh, catArr, hArr, isRoof) => {
+    if (!mesh || !catArr) return;
+    const fc = catArr.length, col = new Float32Array(fc * 9), tmp = new THREE.Color();
     for (let f = 0; f < fc; f++) {
-      if (mode === 'semantic') tmp.setHex(0xe2e8f0);
-      else if (mode === 'transport') tmp.setHex(0xcbd5e1);
-      else if (mode === 'height') tmp.copy(rampColor(Math.min(1, ovWallH[f] / 60)));
-      else tmp.setHex(BLDG_PALETTE[ovWallCat[f]].hex);
+      if (mode === 'semantic') tmp.setHex(isRoof ? 0xc2410c : 0xe2e8f0);
+      else if (mode === 'transport') tmp.setHex(isRoof ? 0x94a3b8 : 0xcbd5e1);
+      else if (mode === 'height') { tmp.copy(rampColor(Math.min(1, hArr[f] / 60))); if (isRoof) tmp.multiplyScalar(0.82); }
+      else { tmp.setHex(BLDG_PALETTE[catArr[f]].hex); if (isRoof) tmp.multiplyScalar(0.76); }
       const k = f * 9;
       col[k]=tmp.r; col[k+1]=tmp.g; col[k+2]=tmp.b; col[k+3]=tmp.r; col[k+4]=tmp.g; col[k+5]=tmp.b; col[k+6]=tmp.r; col[k+7]=tmp.g; col[k+8]=tmp.b;
     }
-    ovWallMesh.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  }
-  if (ovRoofMesh && ovRoofCat) {
-    const fc = ovRoofCat.length, col = new Float32Array(fc * 9), tmp = new THREE.Color();
-    for (let f = 0; f < fc; f++) {
-      if (mode === 'semantic') tmp.setHex(0xc2410c);
-      else if (mode === 'transport') tmp.setHex(0x94a3b8);
-      else if (mode === 'height') tmp.copy(rampColor(Math.min(1, ovRoofH[f] / 60))).multiplyScalar(0.82);
-      else tmp.setHex(BLDG_PALETTE[ovRoofCat[f]].hex).multiplyScalar(0.76);
-      const k = f * 9;
-      col[k]=tmp.r; col[k+1]=tmp.g; col[k+2]=tmp.b; col[k+3]=tmp.r; col[k+4]=tmp.g; col[k+5]=tmp.b; col[k+6]=tmp.r; col[k+7]=tmp.g; col[k+8]=tmp.b;
-    }
-    ovRoofMesh.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  }
+    mesh.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  };
+  colorOv(ovWallMesh, ovWallCat, ovWallH, false);
+  colorOv(ovRoofMesh, ovRoofCat, ovRoofH, true);
   if (ovRoadMesh && ovRoadCC) fillRoadColors(ovRoadMesh.geometry, ovRoadCC, mode);
 }
 
 // ---------------------------------------------------------------------------
-// R-Tree Leaf Tile Loader, Visibility Culler & LRU Evictor
+// R-Tree Leaf Tile Streaming & Mobile LRU Cache
 // ---------------------------------------------------------------------------
 async function loadTile(tileInfo) {
   const tid = tileInfo.id;
@@ -732,9 +833,7 @@ async function loadTile(tileInfo) {
       fetch('./' + tileInfo.meta).then(r => r.json()),
       fetch('./' + tileInfo.bin).then(r => r.arrayBuffer()),
     ]);
-    const toc = tMeta.toc;
-    const grp = new THREE.Group();
-    const layers = {};
+    const toc = tMeta.toc, grp = new THREE.Group(), layers = {};
 
     const wPos = sliceTyped(tBuf, toc.wall_pos), wIds = sliceTyped(tBuf, toc.wall_ids);
     const rPos = sliceTyped(tBuf, toc.roof_pos), rIds = sliceTyped(tBuf, toc.roof_ids);
@@ -744,17 +843,13 @@ async function loadTile(tileInfo) {
       const rm = makeTriMesh(rPos, SHARED_MAT.bldgRoof, 8, true);
       fillBuildingColors(wm.geometry, wIds, tMeta.buildings, false, currentMode);
       fillBuildingColors(rm.geometry, rIds, tMeta.buildings, true, currentMode);
-      wg.add(wm, rm);
-      wg.visible = LAYER_STATE.buildings;
-      grp.add(wg);
+      wg.add(wm, rm); wg.visible = LAYER_STATE.buildings; grp.add(wg);
       layers.buildings = { group: wg, wm, rm, wIds, rIds };
     }
 
     const ptkmPos = sliceTyped(tBuf, toc.ptkm_pos);
-    if (ptkmPos.length > 0) {
-      const m = makeTriMesh(ptkmPos, SHARED_MAT.ptkm, 2);
-      m.visible = LAYER_STATE.ptkm; grp.add(m); layers.ptkm = m;
-    }
+    if (ptkmPos.length > 0) { const m = makeTriMesh(ptkmPos, SHARED_MAT.ptkm, 2); m.visible = LAYER_STATE.ptkm; grp.add(m); layers.ptkm = m; }
+
     const footPos = sliceTyped(tBuf, toc.foot_pos), cycPos = sliceTyped(tBuf, toc.cycle_pos);
     if (footPos.length > 0 || cycPos.length > 0) {
       const pg = new THREE.Group();
@@ -762,18 +857,17 @@ async function loadTile(tileInfo) {
       if (cycPos.length > 0) pg.add(makeTriMesh(cycPos, SHARED_MAT.cycle, 3));
       pg.visible = LAYER_STATE.paths; grp.add(pg); layers.paths = pg;
     }
+
     const rdPos = sliceTyped(tBuf, toc.road_pos), rdCC = sliceTyped(tBuf, toc.road_cc);
     if (rdPos.length > 0) {
       const rm = makeTriMesh(rdPos, SHARED_MAT.road, 4);
       fillRoadColors(rm.geometry, rdCC, currentMode);
-      rm.visible = LAYER_STATE.roads; grp.add(rm);
-      layers.roads = { mesh: rm, cc: rdCC };
+      rm.visible = LAYER_STATE.roads; grp.add(rm); layers.roads = { mesh: rm, cc: rdCC };
     }
+
     const inPos = sliceTyped(tBuf, toc.inter_pos);
-    if (inPos.length > 0) {
-      const im = makeTriMesh(inPos, SHARED_MAT.inter, 4);
-      im.visible = LAYER_STATE.intersections; grp.add(im); layers.intersections = im;
-    }
+    if (inPos.length > 0) { const im = makeTriMesh(inPos, SHARED_MAT.inter, 4); im.visible = LAYER_STATE.intersections; grp.add(im); layers.intersections = im; }
+
     const trPos = sliceTyped(tBuf, toc.tram_pos), rlPos = sliceTyped(tBuf, toc.rail_pos);
     if (trPos.length > 0) {
       const tg = new THREE.Group();
@@ -787,28 +881,19 @@ async function loadTile(tileInfo) {
 
     const entry = {
       id: tid, bbox: tileInfo.bbox, group: grp, layers, meta: tMeta, mode: currentMode, lastUsed: performance.now(),
-      aabbs: {
-        b: sliceTyped(tBuf, toc.b_aabb),
-        r: sliceTyped(tBuf, toc.r_aabb),
-        i: sliceTyped(tBuf, toc.i_aabb),
-        tr: sliceTyped(tBuf, toc.tr_aabb),
-      },
+      aabbs: { b: sliceTyped(tBuf, toc.b_aabb), r: sliceTyped(tBuf, toc.r_aabb), i: sliceTyped(tBuf, toc.i_aabb), tr: sliceTyped(tBuf, toc.tr_aabb) },
     };
     grp.visible = isDetailMode && currentVisibleTileIds.has(tid);
     baseGroups.tilesRoot.add(grp);
     tileCache.set(tid, entry);
 
-    // LRU Eviction if RAM cache exceeds MAX_CACHED_TILES
-    if (tileCache.size > MAX_CACHED_TILES) {
+    while (tileCache.size > MAX_CACHED_TILES) {
       let oldest = null;
-      for (const [k, v] of tileCache) {
-        if (!currentVisibleTileIds.has(k) && (!oldest || v.lastUsed < oldest.lastUsed)) oldest = v;
-      }
-      if (oldest) {
-        baseGroups.tilesRoot.remove(oldest.group);
-        oldest.group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
-        tileCache.delete(oldest.id);
-      }
+      for (const [k, v] of tileCache) if (!currentVisibleTileIds.has(k) && (!oldest || v.lastUsed < oldest.lastUsed)) oldest = v;
+      if (!oldest) break;
+      baseGroups.tilesRoot.remove(oldest.group);
+      oldest.group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+      tileCache.delete(oldest.id);
     }
     if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
     updatePerfHud();
@@ -824,38 +909,28 @@ function updateRTreeStreaming() {
   if (!INDEX) return;
   const dist = camera.position.distanceTo(controls.target);
   isDetailMode = dist < DETAIL_DIST_THRESHOLD;
-
-  // Toggle overview vs detailed R-Tree leaf tiles
   baseGroups.overview.visible = !isDetailMode;
   baseGroups.tilesRoot.visible = isDetailMode;
 
   currentVisibleTileIds.clear();
   if (isDetailMode) {
-    const viewBBox = computeCameraGroundBBox();
-    const visibleTiles = rtreeSearchBBox(INDEX.rtree, viewBBox);
-    // Prioritize tiles closest to camera target
+    const visibleTiles = rtreeSearchBBox(INDEX.rtree, computeCameraGroundBBox());
     const tx = controls.target.x, tz = controls.target.z;
-    visibleTiles.sort((a, b) => {
-      const da = Math.hypot(0.5*(a.bbox[0]+a.bbox[2]) - tx, 0.5*(a.bbox[1]+a.bbox[3]) - tz);
-      const db = Math.hypot(0.5*(b.bbox[0]+b.bbox[2]) - tx, 0.5*(b.bbox[1]+b.bbox[3]) - tz);
-      return da - db;
-    });
+    visibleTiles.sort((a, b) => Math.hypot(0.5*(a.bbox[0]+a.bbox[2])-tx, 0.5*(a.bbox[1]+a.bbox[3])-tz) - Math.hypot(0.5*(b.bbox[0]+b.bbox[2])-tx, 0.5*(b.bbox[1]+b.bbox[3])-tz));
+    // Cap simultaneous visible tiles on mobile so GPU never stalls
+    const capped = IS_MOBILE ? visibleTiles.slice(0, MAX_CACHED_TILES) : visibleTiles;
     const now = performance.now();
-    for (const t of visibleTiles) {
+    for (const t of capped) {
       currentVisibleTileIds.add(t.id);
       const cached = tileCache.get(t.id);
       if (cached) {
-        cached.lastUsed = now;
-        cached.group.visible = true;
+        cached.lastUsed = now; cached.group.visible = true;
         if (cached.mode !== currentMode) recolorTile(cached, currentMode);
       } else if (activeFetches < MAX_CONCURRENT && !pendingFetches.has(t.id)) {
         loadTile(t);
       }
     }
-    // Frustum-cull off-screen cached tiles!
-    for (const [tid, entry] of tileCache) {
-      if (!currentVisibleTileIds.has(tid)) entry.group.visible = false;
-    }
+    for (const [tid, entry] of tileCache) if (!currentVisibleTileIds.has(tid)) entry.group.visible = false;
   }
   updatePerfHud();
   scheduleRender();
@@ -873,11 +948,11 @@ function recolorTile(entry, mode) {
 function updatePerfHud() {
   if (!INDEX) return;
   document.getElementById('pf-tiles').textContent = `${currentVisibleTileIds.size} wid. / ${tileCache.size} w cache / ${INDEX.meta.tile_count}`;
-  document.getElementById('pf-lod').textContent = isDetailMode ? 'Detal R-Tree (wszystkie obiekty)' : 'Przegląd dzielnicy (lekki overview)';
+  document.getElementById('pf-lod').textContent = isDetailMode ? 'Detal R-Tree' : 'Przegląd dzielnicy';
 }
 
 // ---------------------------------------------------------------------------
-// O(log N) R-Tree Ray Picking (ZERO Three.js triangle raycasting!)
+// O(log N) R-Tree Ray Picking
 // ---------------------------------------------------------------------------
 const _raycaster = new THREE.Raycaster();
 const _ptr = new THREE.Vector2();
@@ -889,7 +964,6 @@ function pickViaRTree(clientX, clientY) {
   _ptr.y = -((clientY - rect.top) / rect.height) * 2 + 1;
   _raycaster.setFromCamera(_ptr, camera);
 
-  // Convert world ray to worldRoot local space (undoing Y exaggeration scale!)
   const ray = _raycaster.ray;
   const ox = ray.origin.x, oy = ray.origin.y / currentExag, oz = ray.origin.z;
   const dx = ray.direction.x, dy = ray.direction.y / currentExag, dz = ray.direction.z;
@@ -897,48 +971,42 @@ function pickViaRTree(clientX, clientY) {
   const invDy = 1 / (Math.abs(dy) < 1e-8 ? 1e-8 : dy);
   const invDz = 1 / (Math.abs(dz) < 1e-8 ? 1e-8 : dz);
 
-  let best = null; // { t, kind, data }
+  let best = null;
   const testAABBArray = (arr, kind, list, padY = 0) => {
     const n = arr.length / 6;
     for (let i = 0; i < n; i++) {
       const k = i * 6;
-      const t = rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, arr[k], arr[k+1], arr[k+2], arr[k+3], arr[k+4] - padY, arr[k+5] + padY);
+      const t = rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, arr[k], arr[k+1], arr[k+2], arr[k+3], arr[k+4]-padY, arr[k+5]+padY);
       if (t >= 0 && (!best || t < best.t)) best = { t, kind, data: list[i] };
     }
   };
 
-  // 1. Check Metro M1 stations (small list of 12!)
   if (LAYER_STATE.stops) {
     for (const mt of INDEX.metro) {
-      const t = rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, mt.pos[0]-20, mt.pos[2]-20, mt.pos[0]+20, mt.pos[2]+20, mt.pos[1], mt.pos[1]+60);
+      const t = rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, mt.pos[0]-24, mt.pos[2]-24, mt.pos[0]+24, mt.pos[2]+24, mt.pos[1], mt.pos[1]+65);
       if (t >= 0 && (!best || t < best.t)) best = { t, kind: 'metro', data: mt };
     }
   }
-
-  // 2. Traverse STR R-Tree -> check ONLY loaded leaf tiles hit by the ray!
   const hitTiles = rtreeSearchRay(INDEX.rtree, ox, oz, invDx, invDz);
   for (const ti of hitTiles) {
     const cached = tileCache.get(ti.id);
     if (!cached || !cached.group.visible) continue;
     if (LAYER_STATE.buildings && currentMode !== 'transport') testAABBArray(cached.aabbs.b, 'bldg', cached.meta.buildings, 0);
     if (LAYER_STATE.trams) testAABBArray(cached.aabbs.tr, 'tram', cached.meta.trams, 1.5);
-    if (LAYER_STATE.roads) testAABBArray(cached.aabbs.r, 'road', cached.meta.roads, 1.0);
-    if (LAYER_STATE.intersections) testAABBArray(cached.aabbs.i, 'inter', cached.meta.intersections, 1.0);
+    if (LAYER_STATE.roads) testAABBArray(cached.aabbs.r, 'road', cached.meta.roads, 1.2);
+    if (LAYER_STATE.intersections) testAABBArray(cached.aabbs.i, 'inter', cached.meta.intersections, 1.2);
     if (LAYER_STATE.buildings && currentMode === 'transport' && !best) testAABBArray(cached.aabbs.b, 'bldg', cached.meta.buildings, 0);
   }
-
-  // 3. Fallback: WaterBodies (62 items)
   if (!best && LAYER_STATE.water && waterAABBs) testAABBArray(waterAABBs, 'water', INDEX.water, 1.5);
 
-  const dt = performance.now() - t0;
-  document.getElementById('pf-pick').textContent = `${dt.toFixed(2)} ms (${hitTiles.length} liści)`;
+  document.getElementById('pf-pick').textContent = `${(performance.now() - t0).toFixed(2)} ms (${hitTiles.length} liści)`;
   return best;
 }
 
 // ---------------------------------------------------------------------------
-// Inspector & Mode Switching
+// Inspector & Mode Controls
 // ---------------------------------------------------------------------------
-function showInspector(info) {
+function showInspector(info, openOnMobile = false) {
   document.getElementById('insp-module').textContent = info.module;
   document.getElementById('insp-title').textContent = info.name;
   document.getElementById('insp-id').textContent = `gml:id="${info.id}"`;
@@ -950,6 +1018,7 @@ function showInspector(info) {
     html += `<div class="sec-title"><span>Fragment OGC CityGML 3.0 XML</span></div><pre class="xml-box">${esc}</pre>`;
   }
   document.getElementById('insp-body').innerHTML = html;
+  if (openOnMobile && window.matchMedia('(max-width: 860px)').matches) openDrawer('right');
 }
 
 function showDistrictSummary() {
@@ -961,7 +1030,7 @@ function showDistrictSummary() {
     name: 'Mokotów — granice OT_ADMS_A',
     attrs: {
       'Jednostka ADMS': `Mokotów (${m.adms_unit.area_km2} km², ${m.adms_unit.vertices} pkt)`,
-      'Indeks przestrzenny': `STR R-Tree (${m.tile_count} kafli, overview ${m.overview_kb} KB)`,
+      'Indeks przestrzenny': `STR R-Tree (${m.tile_count} kafli, limit cache: ${MAX_CACHED_TILES})`,
       'Tryb CPU': 'Renderowanie na żądanie (0% CPU w spoczynku)',
       'Zakres NMT (Skarpa)': `${m.z_min_terrain} – ${m.z_max_terrain} m n.p.m.`,
       'Budynki (OT_BUBD_A)': `${c.buildings.toLocaleString('pl-PL')} (100% BDOT10k)`,
@@ -969,10 +1038,10 @@ function showDistrictSummary() {
       'Węzły (tran:Intersection)': `${c.intersections.toLocaleString('pl-PL')} skrzyżowań`,
       'Torowiska (OT_SKTR_L)': `${c.tram_rail_segments} odcinków tramwaj/kolej`,
       'Słownik OSM (timestamp)': `${c.osm_enriched_roads.toLocaleString('pl-PL')} odc. (${c.bus_lane_segments} buspasów)`,
-      'CityGML 3.0 (.gml.gz)': `${m.gml_gz_mb} MB (GitHub Pages Ready)`,
+      'CityGML 3.0 (.gml.gz)': `${m.gml_gz_mb} MB`,
     },
-    xml: `<core:CityModel gml:id="Warszawa_Mokotow_FullDistrict_CityGML3">\n  <!-- STR R-Tree: ${m.tile_count} spatial leaf tiles -->\n  <!-- ${c.buildings} bldg:Building | ${c.road_segments} tran:Section -->\n  <!-- ${c.intersections} tran:Intersection | ${c.tram_rail_segments} tran:Railway -->\n</core:CityModel>`
-  });
+    xml: `<core:CityModel gml:id="Warszawa_Mokotow_FullDistrict_CityGML3">\n  <!-- STR R-Tree: ${m.tile_count} leaf tiles -->\n  <!-- ${c.buildings} bldg:Building | ${c.road_segments} tran:Section -->\n</core:CityModel>`
+  }, false);
 }
 
 function applyMode(mode) {
@@ -1013,7 +1082,7 @@ function applyLayerVisibility(key, vis) {
 }
 
 // ---------------------------------------------------------------------------
-// Initialization (loads ONLY rtree_index.json + lightweight overview.bin + ortho!)
+// Init
 // ---------------------------------------------------------------------------
 async function init() {
   const [idxResp, ovBuf, orthoTex] = await Promise.all([
@@ -1022,18 +1091,12 @@ async function init() {
     new Promise((res, rej) => new THREE.TextureLoader().load('./ortho_mokotow_full.jpg', res, undefined, rej)),
   ]);
   INDEX = idxResp;
-  const toc = INDEX.overview_toc;
-  const m = INDEX.meta;
-
+  const toc = INDEX.overview_toc, m = INDEX.meta;
   heightfield = sliceTyped(ovBuf, toc.heightfield);
   waterAABBs = sliceTyped(ovBuf, toc.water_aabb);
 
-  // 1. Terrain (Z + 0.00 m)
-  const tPos = sliceTyped(ovBuf, toc.terrain_pos);
-  const tUv  = sliceTyped(ovBuf, toc.terrain_uv);
-  const tIdx = sliceTyped(ovBuf, toc.terrain_idx);
-  const tCol = new Float32Array(tPos.length);
-  const zSpan = Math.max(1, m.z_max_terrain - m.z_min_terrain);
+  const tPos = sliceTyped(ovBuf, toc.terrain_pos), tUv = sliceTyped(ovBuf, toc.terrain_uv), tIdx = sliceTyped(ovBuf, toc.terrain_idx);
+  const tCol = new Float32Array(tPos.length), zSpan = Math.max(1, m.z_max_terrain - m.z_min_terrain);
   for (let i = 0; i < tPos.length; i += 3) {
     const c = rampColor(Math.max(0, Math.min(1, (tPos[i + 1] + m.z_ref - m.z_min_terrain) / zSpan)));
     tCol[i] = c.r; tCol[i + 1] = c.g; tCol[i + 2] = c.b;
@@ -1046,30 +1109,25 @@ async function init() {
   tGeom.computeVertexNormals();
 
   orthoTex.colorSpace = THREE.SRGBColorSpace;
-  orthoTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  orthoTex.anisotropy = IS_MOBILE ? 2 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
   terrainMatOrtho = new THREE.MeshLambertMaterial({ map: orthoTex });
   terrainMatHypso = new THREE.MeshLambertMaterial({ vertexColors: true });
   terrainMatClay  = new THREE.MeshLambertMaterial({ color: 0x1e293b });
   terrainMatWire  = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true });
 
   terrainMesh = new THREE.Mesh(tGeom, terrainMatOrtho);
-  terrainMesh.receiveShadow = true;
-  terrainMesh.renderOrder = 0;
+  terrainMesh.receiveShadow = true; terrainMesh.renderOrder = 0;
   baseGroups.terrain.add(terrainMesh);
 
-  // 2. OT_ADMS_A Border
   const bPos = sliceTyped(ovBuf, toc.border_pos);
   const bGeom = new THREE.BufferGeometry(); bGeom.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
   const bLine = new THREE.Line(bGeom, new THREE.LineBasicMaterial({ color: 0x38bdf8 })); bLine.renderOrder = 10;
   baseGroups.border.add(bLine);
 
-  // 3. WaterBodies
   const wPos = sliceTyped(ovBuf, toc.water_pos);
   if (wPos.length > 0) baseGroups.water.add(makeTriMesh(wPos, SHARED_MAT.water, 5));
 
-  // 4. Overview Arterials + Tramways + Landmark Towers (>= 6 storeys)
-  const ovRPos = sliceTyped(ovBuf, toc.ov_road_pos);
-  ovRoadCC = sliceTyped(ovBuf, toc.ov_road_cc);
+  const ovRPos = sliceTyped(ovBuf, toc.ov_road_pos); ovRoadCC = sliceTyped(ovBuf, toc.ov_road_cc);
   if (ovRPos.length > 0) { ovRoadMesh = makeTriMesh(ovRPos, SHARED_MAT.road, 4); baseGroups.overview.add(ovRoadMesh); }
 
   ovTramGroup = new THREE.Group();
@@ -1090,31 +1148,25 @@ async function init() {
     baseGroups.overview.add(ovWallMesh, ovRoofMesh);
   }
 
-  // 5. Instanced Transit Stops + Metro M1
   const dummy = new THREE.Object3D();
   if (INDEX.stops.length > 0) {
     const sm = new THREE.InstancedMesh(new THREE.CylinderGeometry(2.2, 2.2, 9, 5), new THREE.MeshLambertMaterial({ color: 0xfacc15 }), INDEX.stops.length);
     INDEX.stops.forEach((st, i) => { dummy.position.set(st.pos[0], st.pos[1] + 4.5, st.pos[2]); dummy.updateMatrix(); sm.setMatrixAt(i, dummy.matrix); });
-    sm.instanceMatrix.needsUpdate = true;
-    baseGroups.stops.add(sm);
+    sm.instanceMatrix.needsUpdate = true; baseGroups.stops.add(sm);
   }
   if (INDEX.metro.length > 0) {
     const mm = new THREE.InstancedMesh(new THREE.ConeGeometry(16, 46, 5), new THREE.MeshLambertMaterial({ color: 0xef4444 }), INDEX.metro.length);
     INDEX.metro.forEach((mt, i) => { dummy.position.set(mt.pos[0], mt.pos[1] + 35, mt.pos[2]); dummy.rotation.x = Math.PI; dummy.updateMatrix(); mm.setMatrixAt(i, dummy.matrix); });
-    mm.instanceMatrix.needsUpdate = true;
-    baseGroups.stops.add(mm);
+    mm.instanceMatrix.needsUpdate = true; baseGroups.stops.add(mm);
   }
 
-  // 6. Optional R-Tree Leaf MBR Wireframes (to visualize spatial partitioning!)
   const boxMat = new THREE.LineBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.7 });
   for (const t of INDEX.tiles) {
-    const [x0, z0, x1, z1] = t.bbox;
-    const y = 42;
+    const [x0, z0, x1, z1] = t.bbox, y = 42;
     const pts = [new THREE.Vector3(x0,y,z0), new THREE.Vector3(x1,y,z0), new THREE.Vector3(x1,y,z1), new THREE.Vector3(x0,y,z1), new THREE.Vector3(x0,y,z0)];
     baseGroups.rtreeBoxes.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), boxMat));
   }
 
-  // Populate Osiedla & Layer Tree
   const sel = document.getElementById('osiedle-select');
   for (const o of INDEX.osiedla) {
     const opt = document.createElement('option');
@@ -1124,6 +1176,7 @@ async function init() {
   sel.addEventListener('change', (e) => {
     if (!e.target.value) return;
     const [ox, oz] = e.target.value.split(',').map(Number);
+    closeDrawers();
     flyTo([ox + 480, 420, oz + 620], [ox, 22, oz]);
   });
 
@@ -1153,19 +1206,28 @@ async function init() {
 }
 
 // ---------------------------------------------------------------------------
-// Events (On-Demand Render + Throttled Analytic Cursor Probe + R-Tree Picking)
+// Events (Touch-friendly tap detection + throttled mouse-only probe)
 // ---------------------------------------------------------------------------
 let streamDebounce = null;
 controls.addEventListener('change', () => {
   scheduleRender();
   clearTimeout(streamDebounce);
-  streamDebounce = setTimeout(updateRTreeStreaming, 90);
+  streamDebounce = setTimeout(updateRTreeStreaming, IS_MOBILE ? 140 : 90);
 });
 
-let downXY = null;
-renderer.domElement.addEventListener('pointerdown', (e) => { downXY = [e.clientX, e.clientY]; });
+let downXY = null, downTime = 0;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary) { downXY = null; return; }
+  downXY = [e.clientX, e.clientY];
+  downTime = performance.now();
+});
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (!INDEX || !downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 5) return;
+  if (!INDEX || !downXY || !e.isPrimary) return;
+  const moved = Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]);
+  const elapsed = performance.now() - downTime;
+  downXY = null;
+  if (moved > (IS_MOBILE ? 10 : 5) || elapsed > 450) return;
+
   const hit = pickViaRTree(e.clientX, e.clientY);
   if (!hit) return;
   if (hit.kind === 'bldg') {
@@ -1180,7 +1242,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
         'EPSG:2180': `E ${b[12]}, N ${b[13]}`,
       },
       xml: `<bldg:Building gml:id="${b[0]}">\n  <gml:name>${b[1]}</gml:name>\n  <con:height><con:Height><con:value uom="m">${b[5]}</con:value></con:Height></con:height>\n  <bldg:storeysAboveGround>${b[4]}</bldg:storeysAboveGround>\n</bldg:Building>`
-    });
+    }, true);
   } else if (hit.kind === 'road') {
     const r = hit.data;
     showInspector({
@@ -1195,41 +1257,41 @@ renderer.domElement.addEventListener('pointerup', (e) => {
         'OSM nowszy': r[13] ? 'TAK' : 'NIE', 'Atrybuty z OSM': r[14] || 'brak',
       },
       xml: `<tran:Road gml:id="${r[0]}">\n  <gml:name>${r[1]}</gml:name>\n  <tran:class>${r[2]}</tran:class>\n</tran:Road>`
-    });
+    }, true);
   } else if (hit.kind === 'inter') {
     const it = hit.data;
     showInspector({
       id: it[0], module: 'tran:Intersection (Węzeł BDOT10k)', name: it[1],
       attrs: { 'Wloty': it[2], 'Hierarchia Z': 'Z + 0.06 m', 'EPSG:2180': `E ${it[3]}, N ${it[4]}` },
       xml: `<tran:Intersection gml:id="${it[0]}"><gml:name>${it[1]}</gml:name></tran:Intersection>`
-    });
+    }, true);
   } else if (hit.kind === 'tram') {
     const tr = hit.data;
     showInspector({
       id: tr[0], module: 'tran:Railway (OT_SKTR_L Master)', name: tr[1],
       attrs: { 'Typ': tr[2], 'Tory': tr[3], 'Trakcja': tr[4], 'Wersja BDOT10k': tr[5], 'Hierarchia Z': 'Z + 0.09 m' },
       xml: `<tran:Railway gml:id="${tr[0]}"><gml:name>${tr[1]}</gml:name></tran:Railway>`
-    });
+    }, true);
   } else if (hit.kind === 'water') {
     const w = hit.data;
     showInspector({
       id: w[0], module: 'wtr:WaterBody', name: w[1],
       attrs: { 'Typ': w[2], 'Rzędna zwierciadła': `${w[3]} m n.p.m.` },
       xml: `<wtr:WaterBody gml:id="${w[0]}"><gml:name>${w[1]}</gml:name></wtr:WaterBody>`
-    });
+    }, true);
   } else if (hit.kind === 'metro') {
     const mt = hit.data;
     showInspector({
       id: mt.id, module: 'frn:CityFurniture (Metro M1)', name: mt.name,
       attrs: { 'Funkcja': 'Stacja Metra M1', 'Rzędna NMT': `${mt.z} m`, 'EPSG:2180': `E ${mt.e}, N ${mt.n}` },
       xml: `<frn:CityFurniture gml:id="${mt.id}"><gml:name>${mt.name}</gml:name></frn:CityFurniture>`
-    });
+    }, true);
   }
 });
 
-// Throttled (15 Hz) ZERO-raycast analytic terrain probe!
 let lastProbe = 0;
 renderer.domElement.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch' || IS_MOBILE) return; // Save CPU/battery on touchscreens
   const now = performance.now();
   if (now - lastProbe < 65 || !INDEX) return;
   lastProbe = now;
@@ -1255,8 +1317,9 @@ function findOsiedle(name) {
 
 document.querySelectorAll('[data-cam]').forEach(btn => {
   btn.addEventListener('click', () => {
+    closeDrawers();
     const k = btn.dataset.cam;
-    if (k === 'district') flyTo([1600, 2600, 4400], [0, 20, 0]);
+    if (k === 'district') flyTo(IS_MOBILE ? [1800, 3400, 5600] : [1600, 2600, 4400], [0, 20, 0]);
     else if (k === 'sluzewiec') { const [x,z] = findOsiedle('Służewiec'); flyTo([x+450, 360, z+600], [x, 30, z]); }
     else if (k === 'skarpa') { const [x,z] = findOsiedle('Królikarnia'); flyTo([x+680, 290, z+380], [x, 28, z]); }
     else if (k === 'sobieskiego') {
@@ -1298,11 +1361,15 @@ document.getElementById('sl-bopa').addEventListener('input', (e) => {
 });
 document.getElementById('insp-reset').addEventListener('click', showDistrictSummary);
 
+let resizeTimer = null;
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  scheduleRender();
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    scheduleRender();
+  }, 80);
 });
 
 init().catch(err => {
