@@ -287,6 +287,130 @@ def line_dir_unit(line):
     return (dx / ln, dy / ln) if ln > 1e-6 else (1.0, 0.0)
 
 
+def smooth_profile_gaussian_1d(pts, raw_z, sigma_m=12.0, z_start_pin=None, z_end_pin=None):
+    """
+    Apply a 1D arc-length Gaussian filter (default sigma = 12.0 m) to raw NMT elevations
+    sampled along a densified road/track polyline, eliminating local construction-era NMT
+    pits/mounds while preserving macro relief. Optionally pins start/end Z smoothly to
+    shared tran:Intersection elevations with zero vertical step.
+    """
+    n = len(pts)
+    z_raw = np.asarray(raw_z, dtype=np.float64)
+    if n == 0:
+        return np.zeros((0,), dtype=np.float64)
+    if n == 1:
+        v = z_start_pin if z_start_pin is not None else (z_end_pin if z_end_pin is not None else float(z_raw[0]))
+        return np.array([v], dtype=np.float64)
+
+    # Cumulative arc-length along polyline
+    p_arr = np.asarray(pts, dtype=np.float64)
+    diffs = np.diff(p_arr, axis=0)
+    seg_lens = np.hypot(diffs[:, 0], diffs[:, 1])
+    s = np.concatenate(([0.0], np.cumsum(seg_lens)))
+    total_len = float(s[-1])
+
+    inv_2s2 = -0.5 / (sigma_m * sigma_m)
+    if n <= 450:
+        ds = s[:, None] - s[None, :]
+        w = np.exp(inv_2s2 * (ds * ds))
+        z_sm = (w @ z_raw) / np.maximum(w.sum(axis=1), 1e-12)
+    else:
+        # Exact sliding window within +/- 3.5*sigma (O(N) fast for multi-km corridors)
+        rad = 3.5 * sigma_m
+        z_sm = np.empty(n, dtype=np.float64)
+        left = 0
+        right = 0
+        for i in range(n):
+            si = s[i]
+            while left < i and si - s[left] > rad:
+                left += 1
+            while right + 1 < n and s[right + 1] - si <= rad:
+                right += 1
+            ds_win = s[left:right + 1] - si
+            w_win = np.exp(inv_2s2 * (ds_win * ds_win))
+            z_sm[i] = float(np.dot(w_win, z_raw[left:right + 1]) / max(float(w_win.sum()), 1e-12))
+
+    # Smoothly pin endpoints to shared tran:Intersection elevation (exact at s=0 and s=L!)
+    if total_len > 1e-6 and (z_start_pin is not None or z_end_pin is not None):
+        u = s / total_len
+        if z_start_pin is not None:
+            dz0 = float(z_start_pin) - float(z_sm[0])
+            g0 = np.exp(inv_2s2 * (s * s)) * (1.0 - u)
+            z_sm = z_sm + g0 * dz0
+        if z_end_pin is not None:
+            dz1 = float(z_end_pin) - float(z_sm[-1])
+            d_end = total_len - s
+            g1 = np.exp(inv_2s2 * (d_end * d_end)) * u
+            z_sm = z_sm + g1 * dz1
+
+    return z_sm
+
+
+def fit_junction_plane(sample_pts_z, max_slope=0.06):
+    """
+    Compute a shared, bump-free smoothed elevation function z(e, n) for a merged
+    tran:Intersection apron from the smoothed Z values of all incoming branches.
+    Uses a constant shared average for compact junctions (< 18 m) and a slope-clamped
+    linear plane for large multi-carriageway sloped junctions.
+    """
+    if not sample_pts_z:
+        return lambda e, n: 85.0
+    arr = np.asarray(sample_pts_z, dtype=np.float64)
+    e0 = float(arr[:, 0].mean())
+    n0 = float(arr[:, 1].mean())
+    z0 = float(arr[:, 2].mean())
+    de = arr[:, 0] - e0
+    dn = arr[:, 1] - n0
+    dz = arr[:, 2] - z0
+    span = float(np.hypot(de, dn).max()) if len(arr) > 1 else 0.0
+    if len(arr) < 3 or span < 18.0:
+        return lambda e, n, _z0=z0: _z0
+
+    A = np.column_stack([de, dn, np.ones(len(arr), dtype=np.float64)])
+    try:
+        coeff, _, _, _ = np.linalg.lstsq(A, dz, rcond=None)
+        a, b, c = float(coeff[0]), float(coeff[1]), float(coeff[2])
+        slope = math.hypot(a, b)
+        if slope > max_slope and slope > 1e-9:
+            scale = max_slope / slope
+            a *= scale
+            b *= scale
+        return lambda e, n, _e0=e0, _n0=n0, _z0=z0 + c, _a=a, _b=b: _z0 + _a * (e - _e0) + _b * (n - _n0)
+    except Exception:
+        return lambda e, n, _z0=z0: _z0
+
+
+def sample_polyline_profile_z(pts, z_arr, e, n):
+    """Interpolate smoothed elevation Z at point (e, n) by projecting onto nearest polyline segment."""
+    m = len(pts)
+    if m == 0:
+        return 85.0
+    if m == 1:
+        return float(z_arr[0])
+    best_d2 = 1e30
+    best_z = float(z_arr[0])
+    for i in range(m - 1):
+        ax, ay = pts[i]
+        bx, by = pts[i + 1]
+        vx, vy = bx - ax, by - ay
+        l2 = vx * vx + vy * vy
+        if l2 < 1e-12:
+            t = 0.0
+            px, py = ax, ay
+        else:
+            t = ((e - ax) * vx + (n - ay) * vy) / l2
+            if t < 0.0:
+                t = 0.0
+            elif t > 1.0:
+                t = 1.0
+            px, py = ax + t * vx, ay + t * vy
+        d2 = (e - px) * (e - px) + (n - py) * (n - py)
+        if d2 < best_d2:
+            best_d2 = d2
+            best_z = float(z_arr[i]) * (1.0 - t) + float(z_arr[i + 1]) * t
+    return best_z
+
+
 def tangent_azimuth_at_point(line, pt):
     """
     Compute tangent direction (dx_E, dy_N) of `line` at closest projection of `pt`,

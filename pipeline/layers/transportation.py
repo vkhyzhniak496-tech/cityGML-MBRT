@@ -37,12 +37,16 @@ from pipeline.config import (
 )
 from pipeline.geo_utils import (
     compute_polyline_normals,
+    fit_junction_plane,
     iter_lines,
     iter_polygons,
     line_dir_unit,
     offset_strip,
+    orient_ccw_ring,
     parse_iso_dt,
     polyline_to_ribbon_strips,
+    sample_polyline_profile_z,
+    smooth_profile_gaussian_1d,
     triangulate_polygon_to_tris_2d,
 )
 
@@ -363,6 +367,35 @@ def _pack_ribbon_tris(L_pts, R_pts, dem, z_off, center_e, center_n):
     return arr
 
 
+def _pack_ribbon_tris_profile(L_pts, R_pts, z_profile, z_off, center_e, center_n):
+    """Pack quad-strip ribbon using pre-smoothed longitudinal profile elevation z_profile[i] + z_off."""
+    n = min(len(L_pts), len(R_pts), len(z_profile))
+    if n < 2:
+        return None
+    arr = np.empty(((n - 1) * 6, 3), dtype=np.float32)
+    for i in range(n - 1):
+        l0, l1, r0, r1 = L_pts[i], L_pts[i + 1], R_pts[i], R_pts[i + 1]
+        z0 = float(z_profile[i]) + z_off - Z_REF
+        z1 = float(z_profile[i + 1]) + z_off - Z_REF
+        vl0 = (l0[0] - center_e, z0, -(l0[1] - center_n))
+        vl1 = (l1[0] - center_e, z1, -(l1[1] - center_n))
+        vr0 = (r0[0] - center_e, z0, -(r0[1] - center_n))
+        vr1 = (r1[0] - center_e, z1, -(r1[1] - center_n))
+        k = i * 6
+        arr[k] = vl0; arr[k + 1] = vr0; arr[k + 2] = vr1
+        arr[k + 3] = vl0; arr[k + 4] = vr1; arr[k + 5] = vl1
+    return arr
+
+
+def _smooth_line_nmt(line, dem, sigma_m=12.0, densify_step=2.0, z_start_pin=None, z_end_pin=None):
+    pts, normals = compute_polyline_normals(line, densify_step=densify_step)
+    if len(pts) < 2:
+        return pts, normals, np.zeros((len(pts),), dtype=np.float64)
+    raw_z = [dem.sample_nmt(p[0], p[1]) for p in pts]
+    sm_z = smooth_profile_gaussian_1d(pts, raw_z, sigma_m=sigma_m, z_start_pin=z_start_pin, z_end_pin=z_end_pin)
+    return pts, normals, sm_z
+
+
 def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None):
     bdot_roads = bdot.load_layer("OT_SKJZ_L")
     bdot_trams = bdot.load_layer("OT_SKTR_L")
@@ -372,11 +405,11 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
     bdot_pttr = bdot.load_layer("OT_PTTR_A")
 
     # ------------------------------------------------------------------
-    # 1. Active OSM Rail/Tram Tracks FIRST (independent geometry in OT_ADMS_A!)
+    # 1. Collect Active OSM Rail/Tram Tracks FIRST (independent geometry in OT_ADMS_A!)
     #    - Active OSM `railway=tram` / `railway=rail` ONLY (no proposed/construction/disused/abandoned/razed).
-    #    - NEVER snapped or clipped to BDOT10k OT_SKTR_L (preserves new corridors like ul. Rakowiecka!).
-    #    - Vertices densified to <= 2.0 m BEFORE NMT Z-sampling; rails at NMT + 0.12 m as 3D ribbon strips!
-    #    - Builds 3.2 m corridor (+/- 1.6 m) for geometric `difference` carving of overlapping OT_SKJZ_L roads!
+    #    - Builds 3.2 m corridor (+/- 1.6 m, cap_style=2) for geometric `difference` carving of roads.
+    #    - Profile smoothing (1D Gaussian sigma=12m + shared intersection grade) is applied AFTER
+    #      merged tran:Intersection grades are solved in Pass 2!
     # ------------------------------------------------------------------
     road_lines_for_az = []
     sktr_lines = []
@@ -386,61 +419,10 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
             road_lines_for_az.append((ln, "OT_SKTR_L"))
 
     sktr_20m_union = unary_union([ln.buffer(20.0) for ln, _ in sktr_lines]) if sktr_lines else None
-    tram_chunks, tram_ids, rail_tri_chunks, sleeper_line_chunks = [], [], [], []
-    track_records = []
+    raw_active_tracks = []
     active_osm_track_lines = []
     independent_osm_track_cnt = 0
 
-    def emit_single_track(line, rw_type, name, src_label, osm_id="", bdot_ver="2025-06-01"):
-        # Densify centerline to <= 2.0 m BEFORE sampling NMT Z (prevents slope poke-through!)
-        pts, normals = compute_polyline_normals(line, densify_step=2.0)
-        if len(pts) < 2:
-            return
-        # Single-track ballast/trackbed width: 2.3 m (half_w = 1.15 m) at Z + 0.09 m
-        L_bed, R_bed = offset_strip(pts, normals, 1.15, -1.15)
-        arr = _pack_ribbon_tris(L_bed, R_bed, dem, Z_OFF_SKTR_TRACK, center_e, center_n)
-        if arr is None:
-            return
-        t_idx = len(track_records)
-        tram_chunks.append(arr)
-        tram_ids.append(np.full(len(arr) // 3, t_idx, dtype=np.uint32))
-
-        # Double standard-gauge steel rails (1.435 m gauge -> +/- 0.7175 m) as 0.12 m wide 3D triangle strips
-        # at NMT + 0.12 m (so WebGL hardware polygonOffset applies cleanly on every GPU!)
-        for r_off in (0.7175, -0.7175):
-            Lr, Rr = offset_strip(pts, normals, r_off + 0.06, r_off - 0.06)
-            r_arr = _pack_ribbon_tris(Lr, Rr, dem, Z_OFF_RAILS, center_e, center_n)
-            if r_arr is not None:
-                rail_tri_chunks.append(r_arr)
-
-        # Cross-tie sleepers every 2.0 m along each individual track at Z + 0.105 m
-        n_sl = max(1, int(line.length / 2.0))
-        sl_segs = np.empty((n_sl * 2, 3), dtype=np.float32)
-        sl_valid = 0
-        for s_i in range(n_sl):
-            dist = (s_i + 0.5) * (line.length / n_sl)
-            p_c = line.interpolate(dist)
-            p_n = line.interpolate(min(line.length, dist + 0.5))
-            dx, dy = p_n.x - p_c.x, p_n.y - p_c.y
-            ln_d = math.hypot(dx, dy)
-            if ln_d < 1e-6:
-                continue
-            nx, ny = -dy / ln_d, dx / ln_d
-            z_s = dem.sample_nmt(p_c.x, p_c.y) + Z_OFF_SLEEPERS - Z_REF
-            sl_segs[sl_valid * 2] = (p_c.x + nx * 1.05 - center_e, z_s, -(p_c.y + ny * 1.05 - center_n))
-            sl_segs[sl_valid * 2 + 1] = (p_c.x - nx * 1.05 - center_e, z_s, -(p_c.y - ny * 1.05 - center_n))
-            sl_valid += 1
-        if sl_valid > 0:
-            sleeper_line_chunks.append(sl_segs[:sl_valid * 2])
-
-        track_records.append({
-            "id": f"TRAN_TRACK_{t_idx+1:04d}",
-            "name": name, "rw_type": rw_type, "src": src_label,
-            "osm_id": osm_id, "ver": bdot_ver,
-            "L": L_bed, "R": R_bed,
-        })
-
-    # Active OSM tracks clipped ONLY to Mokotow OT_ADMS_A (zero snapping/clipping to OT_SKTR_L!)
     for orail in osm.rails:
         if orail["railway_type"] not in ("tram", "rail"):
             continue
@@ -465,16 +447,10 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
                 src_lbl = "OSM active track (independent >20m from BDOT10k)"
             else:
                 src_lbl = "OSM active track (OT_ADMS_A)"
-            # Split long/multipart tracks into <= 25.0 m segments so each TRAN_TRACK_* has a tight MBR in R-Tree!
-            if ln.length > 25.0:
-                n_chunks = int(math.ceil(ln.length / 25.0))
-                step = ln.length / n_chunks
-                for ci_s in range(n_chunks):
-                    sub_tr = substring(ln, ci_s * step, min(ln.length, (ci_s + 1) * step))
-                    if sub_tr.length >= 1.0:
-                        emit_single_track(sub_tr, rw_t, nm, src_lbl, orail["osm_id"], orail["timestamp"][:10])
-            else:
-                emit_single_track(ln, rw_t, nm, src_lbl, orail["osm_id"], orail["timestamp"][:10])
+            raw_active_tracks.append({
+                "line": ln, "rw_type": rw_t, "name": nm, "src": src_lbl,
+                "osm_id": orail["osm_id"], "ver": orail["timestamp"][:10],
+            })
 
     # Build 3.2 m wide carving corridor (+/- 1.6 m, flat cap_style=2) around every active OSM track axis
     track_carve_polys = [ln.buffer(1.6, cap_style=2) for ln in active_osm_track_lines]
@@ -597,6 +573,96 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
 
     trimmed_roads, intersections = _trim_road_network(raw_roads)
 
+    # ------------------------------------------------------------------
+    # 4A. Road & Track Longitudinal Profile Smoothing (1D Gaussian sigma = 12.0 m)
+    #     + Shared Averaged Grade on every merged tran:Intersection cluster!
+    #     Eliminates local construction-era NMT artifacts (e.g. Sikorskiego/Sobieskiego/Wilanowska)
+    #     while keeping untouched high-res NMT on Skarpa Warszawska, parks & open terrain.
+    # ------------------------------------------------------------------
+    PROFILE_SIGMA_M = 12.0
+    # Pre-smooth every continuous trimmed road centerline & active OSM track
+    road_prelim = []
+    for seg in trimmed_roads:
+        bpts, bnorms, bsm_z = _smooth_line_nmt(seg["trimmed_line"], dem, sigma_m=PROFILE_SIGMA_M, densify_step=2.0)
+        road_prelim.append((bpts, bnorms, bsm_z))
+
+    track_prelim = []
+    for trk in raw_active_tracks:
+        tpts, tnorms, tsm_z = _smooth_line_nmt(trk["line"], dem, sigma_m=PROFILE_SIGMA_M, densify_step=2.0)
+        track_prelim.append((tpts, tnorms, tsm_z))
+
+    # Merge overlapping tran:Intersection polygons via unary_union + buffer(0.2).buffer(-0.2)
+    merged_inter_entries = []
+    raw_inter_valid = [isec for isec in intersections if isec["poly"] is not None and not isec["poly"].is_empty]
+    if raw_inter_valid:
+        raw_jpolys = [isec["poly"] for isec in raw_inter_valid]
+        raw_jtree = STRtree(raw_jpolys)
+        merged_inter_geom = unary_union(raw_jpolys).buffer(0.2, join_style=2).buffer(-0.2, join_style=2)
+        for m_idx, mpoly in enumerate(iter_polygons(merged_inter_geom, 2.0), start=1):
+            hit_idxs = raw_jtree.query(mpoly)
+            constituents = [raw_inter_valid[int(hi)] for hi in hit_idxs if raw_jpolys[int(hi)].intersects(mpoly)]
+            if not constituents:
+                streets = ["Skrzyżowanie"]
+                deg_sum = 3
+                cand_pts = [mpoly.centroid]
+            else:
+                streets = sorted({st for c in constituents for st in c["streets"]})
+                deg_sum = sum(c["degree"] for c in constituents)
+                cand_pts = [Point(c["center"][0], c["center"][1]) for c in constituents] + [mpoly.centroid]
+            merged_inter_entries.append({
+                "m_idx": m_idx, "mpoly": mpoly, "mpoly_buf": mpoly.buffer(2.5),
+                "streets": streets, "deg_sum": deg_sum, "cand_pts": cand_pts,
+                "samples": [], "z_fn": None,
+            })
+
+    merged_inter_tree = STRtree([e["mpoly_buf"] for e in merged_inter_entries]) if merged_inter_entries else None
+
+    # Accumulate smoothed endpoint Z of every incoming road branch onto its merged intersection cluster
+    road_endpoint_inters = []  # per trimmed_road: (start_inter_idx or None, end_inter_idx or None)
+    for r_i, (bpts, _, bsm_z) in enumerate(road_prelim):
+        s_inter, e_inter = None, None
+        if merged_inter_tree is not None and len(bpts) >= 2:
+            p0, p1 = Point(bpts[0][0], bpts[0][1]), Point(bpts[-1][0], bpts[-1][1])
+            for mi in merged_inter_tree.query(p0):
+                mi = int(mi)
+                if merged_inter_entries[mi]["mpoly_buf"].contains(p0):
+                    s_inter = mi
+                    merged_inter_entries[mi]["samples"].append((bpts[0][0], bpts[0][1], float(bsm_z[0])))
+                    break
+            for mi in merged_inter_tree.query(p1):
+                mi = int(mi)
+                if merged_inter_entries[mi]["mpoly_buf"].contains(p1):
+                    e_inter = mi
+                    merged_inter_entries[mi]["samples"].append((bpts[-1][0], bpts[-1][1], float(bsm_z[-1])))
+                    break
+        road_endpoint_inters.append((s_inter, e_inter))
+
+    # Also include crossing active OSM tracks in junction average grade
+    if merged_inter_tree is not None:
+        for tpts, _, tsm_z in track_prelim:
+            if len(tpts) < 2:
+                continue
+            tln = LineString(tpts)
+            for mi in merged_inter_tree.query(tln):
+                mi = int(mi)
+                mb = merged_inter_entries[mi]["mpoly_buf"]
+                if not mb.intersects(tln):
+                    continue
+                for k_pt in range(0, len(tpts), 3):
+                    px, py = tpts[k_pt]
+                    if mb.contains(Point(px, py)):
+                        merged_inter_entries[mi]["samples"].append((px, py, float(tsm_z[k_pt])))
+
+    # Fit smooth shared averaged elevation function z_fn(e, n) for every merged tran:Intersection!
+    for entry in merged_inter_entries:
+        if not entry["samples"]:
+            c_pt = entry["mpoly"].centroid
+            entry["samples"].append((c_pt.x, c_pt.y, dem.sample_nmt(c_pt.x, c_pt.y)))
+        entry["z_fn"] = fit_junction_plane(entry["samples"], max_slope=0.06)
+
+    # ------------------------------------------------------------------
+    # 4B. Emit Roads, Lanes, Bus Lanes & Lane Markings using PINNED Smoothed Profiles!
+    # ------------------------------------------------------------------
     road_chunks, road_ids, road_cc, lane_mark_chunks = [], [], [], []
     bus_chunks, bus_ids, bus_meta = [], [], []
     road_meta = []
@@ -612,9 +678,19 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
     bus_dir_reversed_cnt = 0
     turn_lane_cnt = 0
 
-    for seg in trimmed_roads:
+    for seg_i_raw, seg in enumerate(trimmed_roads):
         base_line = seg["trimmed_line"]
         base_L = base_line.length
+        bpts_pre, _, _ = road_prelim[seg_i_raw]
+        if len(bpts_pre) < 2:
+            continue
+        s_inter, e_inter = road_endpoint_inters[seg_i_raw]
+        z_pin_s = merged_inter_entries[s_inter]["z_fn"](bpts_pre[0][0], bpts_pre[0][1]) if s_inter is not None else None
+        z_pin_e = merged_inter_entries[e_inter]["z_fn"](bpts_pre[-1][0], bpts_pre[-1][1]) if e_inter is not None else None
+        base_pts, _, base_z_sm = _smooth_line_nmt(
+            base_line, dem, sigma_m=PROFILE_SIGMA_M, densify_step=2.0,
+            z_start_pin=z_pin_s, z_end_pin=z_pin_e,
+        )
 
         # Match Overture Maps (`subtype='road'`, directional buffer + azimuth <= 15 deg)
         # and split longitudinally at LRS `between: [start, end]` transitions!
@@ -657,7 +733,6 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
                 elif ov_sl["ov_width"] and ov_sl["ov_width"] >= 3.0:
                     seg_eff["width_m"] = round(max(3.0, min(16.0, ov_sl["ov_width"])), 1)
                     seg_eff["half_w"] = seg_eff["width_m"] / 2.0
-                # Also recognize bus lanes from Overture access_restrictions!
                 if ov_usage == "bus" and not seg_eff["bus_lanes"]:
                     seg_eff["bus_lanes"] = "overture:bus"
 
@@ -672,13 +747,13 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
                     if seg_eff.get("bus_lanes"):
                         bus_dir_reversed_cnt += 1
 
-            # Densify road axis to <= 2.0 m BEFORE NMT Z-sampling!
+            # Densify sub-section to <= 2.0 m and sample pinned smooth longitudinal profile Z!
             pts, normals = compute_polyline_normals(sub_line, densify_step=2.0)
             if len(pts) < 2:
                 continue
+            z_sub = np.array([sample_polyline_profile_z(base_pts, base_z_sm, p[0], p[1]) for p in pts], dtype=np.float64)
+
             lane_plan = _parse_lane_plan(seg_eff)
-            # If Overture LRS widens this sub-section before a junction (ov_width > base_width + 1.8 m),
-            # add an explicit turn-pocket lane in `lane_plan`!
             if ov_sl and ov_sl.get("ov_width") and ov_sl["ov_width"] > seg["width_m"] + 1.8 and len(lane_plan) < 6:
                 lane_plan.append({
                     "index": len(lane_plan), "func": "turnLane", "is_bus": False,
@@ -689,7 +764,6 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
             W = seg_eff["width_m"]
             hw = W / 2.0
 
-            # Compute exact lateral lane widths: if active bus lane present, allocate 3.25 m to outer right bus lane!
             has_bus = any(l["is_bus"] for l in lane_plan)
             if has_bus:
                 bus_count_in_seg = sum(1 for l in lane_plan if l["is_bus"])
@@ -700,14 +774,12 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
                     rem_w = max(1.8 * (n_lanes - bus_count_in_seg), W - bus_w * bus_count_in_seg)
                     drv_w = rem_w / max(1, (n_lanes - bus_count_in_seg))
                     lane_widths = [bus_w if l["is_bus"] else drv_w for l in lane_plan]
-                # Re-normalize total carriageway span cleanly
                 tot_w = sum(lane_widths)
                 hw_eff = tot_w / 2.0
             else:
                 lane_widths = [W / n_lanes] * n_lanes
                 hw_eff = hw
 
-            # Pre-check if this sub-section intersects any active OSM 3.2 m track buffer (flat cap_style=2!)
             local_track_cut = None
             if track_carve_tree is not None:
                 seg_env = sub_line.buffer(hw_eff + 0.5, cap_style=2)
@@ -733,11 +805,31 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
                 cc_val = 5 if is_bus_lane else seg_eff["ccode"]
                 lane_usage = "bus" if is_bus_lane else ov_usage
 
-                bus_idx_for_lane = -1
-                if is_bus_lane:
-                    bus_idx_for_lane = len(bus_meta)
-
+                bus_idx_for_lane = len(bus_meta) if is_bus_lane else -1
                 lane_emitted = False
+
+                def _emit_strip_untrimmed():
+                    arr = _pack_ribbon_tris_profile(L_pts, R_pts, z_sub, z_lane, center_e, center_n)
+                    if arr is None:
+                        return False
+                    ntris = len(arr) // 3
+                    if is_bus_lane:
+                        bus_chunks.append(arr)
+                        bus_ids.append(np.full(ntris, bus_idx_for_lane, dtype=np.uint32))
+                    else:
+                        road_chunks.append(arr)
+                        road_ids.append(np.full(ntris, seg_idx, dtype=np.uint32))
+                        road_cc.append(np.full(ntris, cc_val, dtype=np.uint8))
+                    ring3 = [(L_pts[i][0], L_pts[i][1], round(float(z_sub[i]) + z_lane, 2)) for i in range(len(L_pts))] + [
+                        (R_pts[i][0], R_pts[i][1], round(float(z_sub[i]) + z_lane, 2)) for i in range(len(R_pts) - 1, -1, -1)
+                    ]
+                    gml_lanes.append({
+                        "index": str(li), "func": ln["func"], "usage": lane_usage,
+                        "z_off": z_lane, "direction": ln["direction"], "turn": ln["turn"],
+                        "ring3": ring3,
+                    })
+                    return True
+
                 if local_track_cut is not None:
                     lane_poly = Polygon(L_pts + list(reversed(R_pts)))
                     if not lane_poly.is_valid:
@@ -755,9 +847,9 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
                             arr = np.empty((len(tris_2d) * 3, 3), dtype=np.float32)
                             for ti, (pa, pb, pc) in enumerate(tris_2d):
                                 k = ti * 3
-                                arr[k] = (pa[0] - center_e, dem.sample_nmt(pa[0], pa[1]) + z_lane - Z_REF, -(pa[1] - center_n))
-                                arr[k + 1] = (pc[0] - center_e, dem.sample_nmt(pc[0], pc[1]) + z_lane - Z_REF, -(pc[1] - center_n))
-                                arr[k + 2] = (pb[0] - center_e, dem.sample_nmt(pb[0], pb[1]) + z_lane - Z_REF, -(pb[1] - center_n))
+                                arr[k] = (pa[0] - center_e, sample_polyline_profile_z(pts, z_sub, pa[0], pa[1]) + z_lane - Z_REF, -(pa[1] - center_n))
+                                arr[k + 1] = (pc[0] - center_e, sample_polyline_profile_z(pts, z_sub, pc[0], pc[1]) + z_lane - Z_REF, -(pc[1] - center_n))
+                                arr[k + 2] = (pb[0] - center_e, sample_polyline_profile_z(pts, z_sub, pb[0], pb[1]) + z_lane - Z_REF, -(pb[1] - center_n))
                             if is_bus_lane:
                                 bus_chunks.append(arr)
                                 bus_ids.append(np.full(len(tris_2d), bus_idx_for_lane, dtype=np.uint32))
@@ -765,45 +857,26 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
                                 road_chunks.append(arr)
                                 road_ids.append(np.full(len(tris_2d), seg_idx, dtype=np.uint32))
                                 road_cc.append(np.full(len(tris_2d), cc_val, dtype=np.uint8))
+                            ext_c = orient_ccw_ring(sub_poly.exterior.coords)
+                            ring3 = [(e, n, round(sample_polyline_profile_z(pts, z_sub, e, n) + z_lane, 2)) for e, n in ext_c]
+                            holes3 = [
+                                [(e, n, round(sample_polyline_profile_z(pts, z_sub, e, n) + z_lane, 2)) for e, n in reversed(orient_ccw_ring(h.coords))]
+                                for h in sub_poly.interiors if len(orient_ccw_ring(h.coords)) >= 3
+                            ]
                             gml_lanes.append({
                                 "index": f"{li}_{sub_idx}", "func": ln["func"], "usage": lane_usage,
-                                "z_off": z_lane, "direction": ln["direction"], "turn": ln["turn"], "poly": sub_poly,
+                                "z_off": z_lane, "direction": ln["direction"], "turn": ln["turn"],
+                                "poly": sub_poly, "ring3": ring3, "holes3": holes3,
                             })
                             total_lane_spaces += 1
                             lane_emitted = True
                             sub_idx += 1
                     else:
-                        arr = _pack_ribbon_tris(L_pts, R_pts, dem, z_lane, center_e, center_n)
-                        if arr is not None:
-                            ntris = len(arr) // 3
-                            if is_bus_lane:
-                                bus_chunks.append(arr)
-                                bus_ids.append(np.full(ntris, bus_idx_for_lane, dtype=np.uint32))
-                            else:
-                                road_chunks.append(arr)
-                                road_ids.append(np.full(ntris, seg_idx, dtype=np.uint32))
-                                road_cc.append(np.full(ntris, cc_val, dtype=np.uint8))
-                            gml_lanes.append({
-                                "index": str(li), "func": ln["func"], "usage": lane_usage,
-                                "z_off": z_lane, "direction": ln["direction"], "turn": ln["turn"], "L": L_pts, "R": R_pts,
-                            })
+                        if _emit_strip_untrimmed():
                             total_lane_spaces += 1
                             lane_emitted = True
                 else:
-                    arr = _pack_ribbon_tris(L_pts, R_pts, dem, z_lane, center_e, center_n)
-                    if arr is not None:
-                        ntris = len(arr) // 3
-                        if is_bus_lane:
-                            bus_chunks.append(arr)
-                            bus_ids.append(np.full(ntris, bus_idx_for_lane, dtype=np.uint32))
-                        else:
-                            road_chunks.append(arr)
-                            road_ids.append(np.full(ntris, seg_idx, dtype=np.uint32))
-                            road_cc.append(np.full(ntris, cc_val, dtype=np.uint8))
-                        gml_lanes.append({
-                            "index": str(li), "func": ln["func"], "usage": lane_usage,
-                            "z_off": z_lane, "direction": ln["direction"], "turn": ln["turn"], "L": L_pts, "R": R_pts,
-                        })
+                    if _emit_strip_untrimmed():
                         total_lane_spaces += 1
                         lane_emitted = True
 
@@ -821,7 +894,7 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
                         "dir": ln["direction"],
                     })
 
-                # Lane divider line between adjacent lanes (clipped away from carved tram corridors!)
+                # Lane divider line between adjacent lanes using smoothed z_sub!
                 if li > 0 and n_lanes >= 2:
                     div_pts = [(p[0] + n[0] * off_l, p[1] + n[1] * off_l) for p, n in zip(pts, normals)]
                     if local_track_cut is not None:
@@ -831,15 +904,15 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
                             d_segs = np.empty(((len(dc) - 1) * 2, 3), dtype=np.float32)
                             for i in range(len(dc) - 1):
                                 a, b = dc[i], dc[i + 1]
-                                d_segs[i * 2] = (a[0] - center_e, dem.sample_nmt(a[0], a[1]) + Z_OFF_LANE_MARK - Z_REF, -(a[1] - center_n))
-                                d_segs[i * 2 + 1] = (b[0] - center_e, dem.sample_nmt(b[0], b[1]) + Z_OFF_LANE_MARK - Z_REF, -(b[1] - center_n))
+                                d_segs[i * 2] = (a[0] - center_e, sample_polyline_profile_z(pts, z_sub, a[0], a[1]) + Z_OFF_LANE_MARK - Z_REF, -(a[1] - center_n))
+                                d_segs[i * 2 + 1] = (b[0] - center_e, sample_polyline_profile_z(pts, z_sub, b[0], b[1]) + Z_OFF_LANE_MARK - Z_REF, -(b[1] - center_n))
                             lane_mark_chunks.append(d_segs)
                     else:
                         d_segs = np.empty(((len(div_pts) - 1) * 2, 3), dtype=np.float32)
                         for i in range(len(div_pts) - 1):
                             a, b = div_pts[i], div_pts[i + 1]
-                            d_segs[i * 2] = (a[0] - center_e, dem.sample_nmt(a[0], a[1]) + Z_OFF_LANE_MARK - Z_REF, -(a[1] - center_n))
-                            d_segs[i * 2 + 1] = (b[0] - center_e, dem.sample_nmt(b[0], b[1]) + Z_OFF_LANE_MARK - Z_REF, -(b[1] - center_n))
+                            d_segs[i * 2] = (a[0] - center_e, float(z_sub[i]) + Z_OFF_LANE_MARK - Z_REF, -(a[1] - center_n))
+                            d_segs[i * 2 + 1] = (b[0] - center_e, float(z_sub[i + 1]) + Z_OFF_LANE_MARK - Z_REF, -(b[1] - center_n))
                         lane_mark_chunks.append(d_segs)
 
             if not gml_lanes:
@@ -867,89 +940,163 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
                 "lanes": gml_lanes,
             })
 
-    # Merge overlapping tran:Intersection polygons via unary_union + buffer(0.2).buffer(-0.2)
-    # into ONE clean non-overlapping junction apron per intersection cluster on Z + 0.058 m!
+    # ------------------------------------------------------------------
+    # 4C. Emit Merged tran:Intersection Aprons on Shared Smoothed Grade (Z + 0.058 m)!
+    # ------------------------------------------------------------------
     inter_chunks, inter_ids, inter_meta, intersections_gml = [], [], [], []
-    raw_inter_valid = [isec for isec in intersections if isec["poly"] is not None and not isec["poly"].is_empty]
-    if raw_inter_valid:
-        raw_jpolys = [isec["poly"] for isec in raw_inter_valid]
-        raw_jtree = STRtree(raw_jpolys)
-        merged_inter_geom = unary_union(raw_jpolys).buffer(0.2, join_style=2).buffer(-0.2, join_style=2)
-        for m_idx, mpoly in enumerate(iter_polygons(merged_inter_geom, 2.0), start=1):
-            # Gather constituent BDOT10k junction metadata
-            hit_idxs = raw_jtree.query(mpoly)
-            constituents = [raw_inter_valid[int(hi)] for hi in hit_idxs if raw_jpolys[int(hi)].intersects(mpoly)]
-            if not constituents:
-                c_pt = mpoly.centroid
-                streets = ["Skrzyżowanie"]
-                deg_sum = 3
-                cand_pts = [c_pt]
-            else:
-                streets = sorted({st for c in constituents for st in c["streets"]})
-                deg_sum = sum(c["degree"] for c in constituents)
-                cand_pts = [Point(c["center"][0], c["center"][1]) for c in constituents] + [mpoly.centroid]
+    for entry in merged_inter_entries:
+        mpoly = entry["mpoly"]
+        z_fn = entry["z_fn"]
+        ipoly = mpoly
+        d_step = 4.0
+        if track_carve_tree is not None:
+            ihits = track_carve_tree.query(ipoly)
+            if len(ihits) > 0:
+                cands = [track_carve_polys[int(ci)] for ci in ihits if track_carve_polys[int(ci)].intersects(ipoly)]
+                if cands:
+                    ipoly = ipoly.difference(unary_union(cands))
+                    carved_intersections += 1
+                    d_step = 2.0
+        sub_polys = list(iter_polygons(ipoly, 0.5))
+        if not sub_polys:
+            continue
 
-            # Carve away active 3.2 m OSM track corridors from the unioned intersection surface
-            ipoly = mpoly
-            d_step = 4.0
-            if track_carve_tree is not None:
-                ihits = track_carve_tree.query(ipoly)
-                if len(ihits) > 0:
-                    cands = [track_carve_polys[int(ci)] for ci in ihits if track_carve_polys[int(ci)].intersects(ipoly)]
-                    if cands:
-                        ipoly = ipoly.difference(unary_union(cands))
-                        carved_intersections += 1
-                        d_step = 2.0
-            sub_polys = list(iter_polygons(ipoly, 0.5))
-            if not sub_polys:
+        ov_conn = None
+        if overture is not None:
+            for pt_c in entry["cand_pts"]:
+                mc = overture.match_connector(pt_c, radius=5.0)
+                if mc is not None:
+                    if ov_conn is None or mc["prohibited_count"] > ov_conn["prohibited_count"] or (
+                        mc["prohibited_count"] == ov_conn["prohibited_count"] and mc["dist_m"] < ov_conn["dist_m"]
+                    ):
+                        ov_conn = mc
+        if ov_conn:
+            overture_matched_conns += 1
+            if ov_conn["prohibited_count"] > 0:
+                overture_prohib_nodes += 1
+
+        i_idx = len(inter_meta)
+        got_tris = False
+        for sp in sub_polys:
+            tris_2d = triangulate_polygon_to_tris_2d(sp, densify_step=d_step)
+            if not tris_2d:
                 continue
+            got_tris = True
+            arr = np.empty((len(tris_2d) * 3, 3), dtype=np.float32)
+            for ti, (pa, pb, pc) in enumerate(tris_2d):
+                k = ti * 3
+                arr[k] = (pa[0] - center_e, z_fn(pa[0], pa[1]) + Z_OFF_INTERSECTION - Z_REF, -(pa[1] - center_n))
+                arr[k + 1] = (pc[0] - center_e, z_fn(pc[0], pc[1]) + Z_OFF_INTERSECTION - Z_REF, -(pc[1] - center_n))
+                arr[k + 2] = (pb[0] - center_e, z_fn(pb[0], pb[1]) + Z_OFF_INTERSECTION - Z_REF, -(pb[1] - center_n))
+            inter_chunks.append(arr)
+            inter_ids.append(np.full(len(tris_2d), i_idx, dtype=np.uint32))
+        if got_tris:
+            cent = mpoly.centroid
+            gid = f"TRAN_INTER_{entry['m_idx']:04d}"
+            nm = "Węzeł: " + " / ".join(entry["streets"][:3])
+            inter_meta.append({
+                "id": gid, "name": nm, "deg": entry["deg_sum"],
+                "ce": round(cent.x, 1), "cn": round(cent.y, 1),
+                "ov_id": ov_conn["overture_id"] if ov_conn else "",
+                "ov_dist": ov_conn["dist_m"] if ov_conn else -1,
+                "ov_prohib": ov_conn["prohibited_count"] if ov_conn else 0,
+                "ov_rel": ov_conn["permitted_relations"] if ov_conn else "",
+            })
+            intersections_gml.append({
+                "gml_id": gid, "name": nm, "polys": sub_polys,
+                "ov_conn": ov_conn, "z_fn": z_fn,
+            })
 
-            # Match Overture type=connector within 5.0 m radius of any constituent junction node
-            ov_conn = None
-            if overture is not None:
-                for pt_c in cand_pts:
-                    mc = overture.match_connector(pt_c, radius=5.0)
-                    if mc is not None:
-                        if ov_conn is None or mc["prohibited_count"] > ov_conn["prohibited_count"] or (
-                            mc["prohibited_count"] == ov_conn["prohibited_count"] and mc["dist_m"] < ov_conn["dist_m"]
-                        ):
-                            ov_conn = mc
-            if ov_conn:
-                overture_matched_conns += 1
-                if ov_conn["prohibited_count"] > 0:
-                    overture_prohib_nodes += 1
+    # ------------------------------------------------------------------
+    # 4D. Emit Active OSM Tracks Split into <= 25 m Segments Using Continuous Smoothed Profile
+    #     (1D Gaussian sigma=12m + shared tran:Intersection grades across every junction!)
+    # ------------------------------------------------------------------
+    tram_chunks, tram_ids, rail_tri_chunks, sleeper_line_chunks = [], [], [], []
+    track_records = []
 
-            i_idx = len(inter_meta)
-            got_tris = False
-            for sp in sub_polys:
-                tris_2d = triangulate_polygon_to_tris_2d(sp, densify_step=d_step)
-                if not tris_2d:
-                    continue
-                got_tris = True
-                arr = np.empty((len(tris_2d) * 3, 3), dtype=np.float32)
-                for ti, (pa, pb, pc) in enumerate(tris_2d):
-                    k = ti * 3
-                    arr[k] = (pa[0] - center_e, dem.sample_nmt(pa[0], pa[1]) + Z_OFF_INTERSECTION - Z_REF, -(pa[1] - center_n))
-                    arr[k + 1] = (pc[0] - center_e, dem.sample_nmt(pc[0], pc[1]) + Z_OFF_INTERSECTION - Z_REF, -(pc[1] - center_n))
-                    arr[k + 2] = (pb[0] - center_e, dem.sample_nmt(pb[0], pb[1]) + Z_OFF_INTERSECTION - Z_REF, -(pb[1] - center_n))
-                inter_chunks.append(arr)
-                inter_ids.append(np.full(len(tris_2d), i_idx, dtype=np.uint32))
-            if got_tris:
-                cent = mpoly.centroid
-                gid = f"TRAN_INTER_{m_idx:04d}"
-                nm = "Węzeł: " + " / ".join(streets[:3])
-                inter_meta.append({
-                    "id": gid, "name": nm, "deg": deg_sum,
-                    "ce": round(cent.x, 1), "cn": round(cent.y, 1),
-                    "ov_id": ov_conn["overture_id"] if ov_conn else "",
-                    "ov_dist": ov_conn["dist_m"] if ov_conn else -1,
-                    "ov_prohib": ov_conn["prohibited_count"] if ov_conn else 0,
-                    "ov_rel": ov_conn["permitted_relations"] if ov_conn else "",
-                })
-                intersections_gml.append({
-                    "gml_id": gid, "name": nm, "polys": sub_polys,
-                    "ov_conn": ov_conn,
-                })
+    def emit_track_chunk(sub_line, full_pts, full_z_sm, rw_type, name, src_label, osm_id, bdot_ver):
+        pts, normals = compute_polyline_normals(sub_line, densify_step=2.0)
+        if len(pts) < 2:
+            return
+        z_tr = np.array([sample_polyline_profile_z(full_pts, full_z_sm, p[0], p[1]) for p in pts], dtype=np.float64)
+
+        L_bed, R_bed = offset_strip(pts, normals, 1.15, -1.15)
+        arr = _pack_ribbon_tris_profile(L_bed, R_bed, z_tr, Z_OFF_SKTR_TRACK, center_e, center_n)
+        if arr is None:
+            return
+        t_idx = len(track_records)
+        tram_chunks.append(arr)
+        tram_ids.append(np.full(len(arr) // 3, t_idx, dtype=np.uint32))
+
+        for r_off in (0.7175, -0.7175):
+            Lr, Rr = offset_strip(pts, normals, r_off + 0.06, r_off - 0.06)
+            r_arr = _pack_ribbon_tris_profile(Lr, Rr, z_tr, Z_OFF_RAILS, center_e, center_n)
+            if r_arr is not None:
+                rail_tri_chunks.append(r_arr)
+
+        n_sl = max(1, int(sub_line.length / 2.0))
+        sl_segs = np.empty((n_sl * 2, 3), dtype=np.float32)
+        sl_valid = 0
+        for s_i in range(n_sl):
+            dist = (s_i + 0.5) * (sub_line.length / n_sl)
+            p_c = sub_line.interpolate(dist)
+            p_n = sub_line.interpolate(min(sub_line.length, dist + 0.5))
+            dx, dy = p_n.x - p_c.x, p_n.y - p_c.y
+            ln_d = math.hypot(dx, dy)
+            if ln_d < 1e-6:
+                continue
+            nx, ny = -dy / ln_d, dx / ln_d
+            z_s = sample_polyline_profile_z(pts, z_tr, p_c.x, p_c.y) + Z_OFF_SLEEPERS - Z_REF
+            sl_segs[sl_valid * 2] = (p_c.x + nx * 1.05 - center_e, z_s, -(p_c.y + ny * 1.05 - center_n))
+            sl_segs[sl_valid * 2 + 1] = (p_c.x - nx * 1.05 - center_e, z_s, -(p_c.y - ny * 1.05 - center_n))
+            sl_valid += 1
+        if sl_valid > 0:
+            sleeper_line_chunks.append(sl_segs[:sl_valid * 2])
+
+        ring3 = [(L_bed[i][0], L_bed[i][1], round(float(z_tr[i]) + Z_OFF_SKTR_TRACK, 2)) for i in range(len(L_bed))] + [
+            (R_bed[i][0], R_bed[i][1], round(float(z_tr[i]) + Z_OFF_SKTR_TRACK, 2)) for i in range(len(R_bed) - 1, -1, -1)
+        ]
+        track_records.append({
+            "id": f"TRAN_TRACK_{t_idx+1:04d}",
+            "name": name, "rw_type": rw_type, "src": src_label,
+            "osm_id": osm_id, "ver": bdot_ver,
+            "L": L_bed, "R": R_bed, "ring3": ring3,
+        })
+
+    for t_i, trk in enumerate(raw_active_tracks):
+        full_pts, _, full_z_sm = track_prelim[t_i]
+        if len(full_pts) < 2:
+            continue
+        # Blend track vertices passing through merged tran:Intersection aprons onto shared junction grade
+        if merged_inter_tree is not None:
+            tln = LineString(full_pts)
+            ihits = merged_inter_tree.query(tln)
+            if len(ihits) > 0:
+                matched_inters = [merged_inter_entries[int(mi)] for mi in ihits if merged_inter_entries[int(mi)]["mpoly_buf"].intersects(tln)]
+                if matched_inters:
+                    z_adj = full_z_sm.copy()
+                    changed = False
+                    for pi, (px, py) in enumerate(full_pts):
+                        pt_p = Point(px, py)
+                        for me in matched_inters:
+                            if me["mpoly_buf"].contains(pt_p):
+                                z_adj[pi] = me["z_fn"](px, py)
+                                changed = True
+                                break
+                    if changed:
+                        # Light 6m Gaussian blend eliminates any step at junction entry/exit
+                        full_z_sm = smooth_profile_gaussian_1d(full_pts, z_adj, sigma_m=6.0)
+
+        ln = trk["line"]
+        if ln.length > 25.0:
+            n_chunks = int(math.ceil(ln.length / 25.0))
+            step = ln.length / n_chunks
+            for ci_s in range(n_chunks):
+                sub_tr = substring(ln, ci_s * step, min(ln.length, (ci_s + 1) * step))
+                if sub_tr.length >= 1.0:
+                    emit_track_chunk(sub_tr, full_pts, full_z_sm, trk["rw_type"], trk["name"], trk["src"], trk["osm_id"], trk["ver"])
+        else:
+            emit_track_chunk(ln, full_pts, full_z_sm, trk["rw_type"], trk["name"], trk["src"], trk["osm_id"], trk["ver"])
 
     # ------------------------------------------------------------------
     # 5. Footpaths & Dedicated Cycleways (OT_SKRP_L + OSM highway=cycleway + Overture footway/cycleway, Z + 0.045 m)

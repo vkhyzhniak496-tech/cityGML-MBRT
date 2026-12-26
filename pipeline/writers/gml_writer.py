@@ -220,7 +220,12 @@ def write_citygml3(bdot, dem, relief, buildings, transport, vegetation, water, f
                 for ln in sec["lanes"]:
                     lid = f"{sid}_L{ln['index']}"
                     z_ln = ln.get("z_off", Z_OFF_SKJZ_ROAD)
-                    if "poly" in ln:
+                    if "ring3" in ln:
+                        ring3 = ln["ring3"]
+                        if len(ring3) < 3:
+                            continue
+                        holes3 = ln.get("holes3") or None
+                    elif "poly" in ln:
                         ext = orient_ccw_ring(ln["poly"].exterior.coords)
                         if len(ext) < 3:
                             continue
@@ -247,12 +252,13 @@ def write_citygml3(bdot, dem, relief, buildings, transport, vegetation, water, f
                     iid = isec["gml_id"]
                     polys = isec.get("polys", [isec["poly"]] if "poly" in isec else [])
                     valid_polys = []
+                    z_fn_i = isec.get("z_fn")
                     for ip in polys:
                         ext = orient_ccw_ring(ip.exterior.coords)
                         if len(ext) >= 3:
-                            r3 = [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_INTERSECTION, 2)) for e, n in ext]
+                            r3 = [(e, n, round((z_fn_i(e, n) if z_fn_i else dem.sample_nmt(e, n)) + Z_OFF_INTERSECTION, 2)) for e, n in ext]
                             h3 = [
-                                [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_INTERSECTION, 2)) for e, n in reversed(orient_ccw_ring(h.coords))]
+                                [(e, n, round((z_fn_i(e, n) if z_fn_i else dem.sample_nmt(e, n)) + Z_OFF_INTERSECTION, 2)) for e, n in reversed(orient_ccw_ring(h.coords))]
                                 for h in ip.interiors if len(orient_ccw_ring(h.coords)) >= 3
                             ]
                             valid_polys.append((r3, h3))
@@ -287,8 +293,11 @@ def write_citygml3(bdot, dem, relief, buildings, transport, vegetation, water, f
             }, "    ")
             for tr in transport["track_records"]:
                 tid = tr["id"]
-                ring2 = tr["L"] + list(reversed(tr["R"]))
-                ring3 = [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_SKTR_TRACK, 2)) for e, n in ring2]
+                if "ring3" in tr:
+                    ring3 = tr["ring3"]
+                else:
+                    ring2 = tr["L"] + list(reversed(tr["R"]))
+                    ring3 = [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_SKTR_TRACK, 2)) for e, n in ring2]
                 f.write(f'    <tran:trafficSpace><tran:TrafficSpace gml:id="{tid}_TS"><core:boundary><tran:TrafficArea gml:id="{tid}_TA"><core:lod2MultiSurface><gml:MultiSurface gml:id="{tid}_MS" srsName="{SRS_NAME}" srsDimension="3"><gml:surfaceMember>')
                 _write_poly(f, f"{tid}_P", ring3, None, "")
                 f.write(f'</gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface><tran:function>{tr["rw_type"]}Track</tran:function><tran:surfaceMaterial>ballastAndRails</tran:surfaceMaterial></tran:TrafficArea></core:boundary><tran:function>{tr["rw_type"]}Track</tran:function><tran:granularity>lane</tran:granularity><tran:trafficDirection>forwards</tran:trafficDirection></tran:TrafficSpace></tran:trafficSpace>\n')
