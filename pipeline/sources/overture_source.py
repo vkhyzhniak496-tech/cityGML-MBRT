@@ -385,6 +385,10 @@ class OvertureSource:
             fl_vals = fl_r.get("values") if isinstance(fl_r, dict) else None
             flags_s = ",".join(str(x) for x in fl_vals) if isinstance(fl_vals, list) else ""
             usage = _derive_usage(rec["class"], acc_s, flags_s)
+            # Traffic travel direction unit vector along matched Overture segment
+            # ('forwards' = start -> end; inverted if access_restrictions denies forward & allows backward)
+            u_ov = rec["unit"]
+            ov_dir_unit = (-u_ov[0], -u_ov[1]) if ow_hint == "backward" else u_ov
 
             sig = (spd_s, surf_s, w_val, lanes_val, acc_s, flags_s)
             if slices and slices[-1]["_sig"] == sig:
@@ -406,6 +410,7 @@ class OvertureSource:
                     "ov_oneway": ow_hint,
                     "ov_flags": flags_s,
                     "ov_usage": usage,
+                    "ov_dir_unit": ov_dir_unit,
                 })
 
         for sl in slices:

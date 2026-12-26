@@ -50,6 +50,7 @@ class OSMSource:
         self.rails = []
         self.cycleways = []
         self.buildings = []
+        self.pois = []
         self.stops = []
         self.metro_stations = []
         self.rejected_planned_count = 0
@@ -61,6 +62,7 @@ class OSMSource:
         self.road_tree = STRtree([r["geom"] for r in self.roads]) if self.roads else None
         self.rail_tree = STRtree([r["geom"] for r in self.rails]) if self.rails else None
         self.bldg_tree = STRtree([b["geom"] for b in self.buildings]) if self.buildings else None
+        self.poi_tree = STRtree([p["geom"] for p in self.pois]) if self.pois else None
         self.stop_tree = STRtree([s["geom"] for s in self.stops]) if self.stops else None
 
     def _load_file(self, path):
@@ -72,6 +74,7 @@ class OSMSource:
         nodes = {}
         seen_stop_ids = {s["osm_id"] for s in self.stops}
         seen_metro_ids = {m["osm_id"] for m in self.metro_stations}
+        seen_poi_ids = {p["osm_id"] for p in self.pois}
         seen_way_ids = {
             "road": {r["osm_id"] for r in self.roads},
             "rail": {r["osm_id"] for r in self.rails},
@@ -101,11 +104,11 @@ class OSMSource:
                         "name": tags["name"], "tags": tags, "timestamp": el.get("timestamp", ""),
                     })
 
-            # Real operating bus/tram stops & platforms
+            # Real operating bus/tram stops & platforms (Master source for ZTM CityFurniture!)
             if (
                 tags.get("highway") == "bus_stop"
                 or tags.get("railway") == "tram_stop"
-                or tags.get("public_transport") in ("platform", "stop_position")
+                or tags.get("public_transport") == "platform"
             ):
                 if nid not in seen_stop_ids:
                     seen_stop_ids.add(nid)
@@ -113,6 +116,16 @@ class OSMSource:
                         "osm_id": nid, "e": e, "n": n, "geom": Point(e, n),
                         "tags": tags, "timestamp": el.get("timestamp", ""),
                     })
+
+            # Ground-floor / building POIs (amenity, shop, office)
+            for pk in ("amenity", "shop", "office"):
+                if tags.get(pk) and nid not in seen_poi_ids:
+                    seen_poi_ids.add(nid)
+                    self.pois.append({
+                        "osm_id": nid, "geom": Point(e, n), "kind": pk,
+                        "value": tags[pk], "name": tags.get("name", ""),
+                    })
+                    break
 
         for el in osm.get("elements", []):
             if el["type"] != "way":
@@ -148,6 +161,30 @@ class OSMSource:
             if rw in ("tram", "rail") and wid not in seen_way_ids["rail"]:
                 seen_way_ids["rail"].add(wid)
                 self.rails.append(dict(rec_base, railway_type=rw, geom=LineString(pts)))
+
+            # Also capture OSM public_transport=platform ways (linear/area platforms) for ZTM stop clustering
+            if (
+                tags.get("public_transport") == "platform"
+                or tags.get("highway") == "bus_stop"
+                or tags.get("railway") == "tram_stop"
+            ) and wid not in seen_stop_ids:
+                seen_stop_ids.add(wid)
+                cg = (Polygon(pts) if len(pts) >= 4 and pts[0] == pts[-1] else LineString(pts)).centroid
+                self.stops.append({
+                    "osm_id": wid, "e": cg.x, "n": cg.y, "geom": cg,
+                    "tags": tags, "timestamp": el.get("timestamp", ""),
+                })
+
+            # Ground-floor / building POIs on ways
+            for pk in ("amenity", "shop", "office"):
+                if tags.get(pk) and wid not in seen_poi_ids:
+                    seen_poi_ids.add(wid)
+                    cg = LineString(pts).centroid
+                    self.pois.append({
+                        "osm_id": wid, "geom": cg, "kind": pk,
+                        "value": tags[pk], "name": tags.get("name", ""),
+                    })
+                    break
 
             if "building" in tags and "name" in tags and len(pts) >= 4 and wid not in seen_way_ids["bldg"]:
                 p = Polygon(pts)

@@ -3,8 +3,9 @@
 Interaktywna wizualizacja 3D oraz pełny model **OGC CityGML 3.0** dla dzielnicy **Mokotów** w Warszawie w dokładnych granicach administracyjnych `OT_ADMS_A` (`35,39 km²`, `16` osiedli, `EPSG:2180` + `PL-EVRF2007-NH`), zoptymalizowana pod **0% CPU w spoczynku (STR R-Tree)**, urządzenia mobilne i hosting statyczny **GitHub Pages**.
 
 - **Wizualizacja 3D (GitHub Pages):** https://vkhyzhniak496-tech.github.io/cityGML-MBRT/
-- **Plik CityGML 3.0 (`.gml.gz`, `14,22 MB`):** `viewer/data/warszawa_mokotow_citygml3.gml.gz`
-- **Raport walidacji XSD OGC CityGML 3.0:** `output/validation_report.json` (`valid: true`, **0 błędów**, `240 308` elementów sprawdzonych wobec oficjalnych XSD, `399 640` unikalnych `gml:id`, `2 224 038` wierzchołków 3D)
+- **Plik CityGML 3.0 (`.gml.gz`, `14,24 MB`):** `viewer/data/warszawa_mokotow_citygml3.gml.gz`
+- **Raport walidacji XSD OGC CityGML 3.0:** `output/validation_report.json` (`valid: true`, **0 błędów**, `243 940` elementów sprawdzonych wobec oficjalnych XSD, `399 779` unikalnych `gml:id`, `2 224 289` wierzchołków 3D)
+- **Audyt pokrycia źródeł lokalnych:** `scripts/audit_sources.py` → `output/source_audit_report.json`
 
 ## Modularna architektura potoku (`pipeline/`)
 
@@ -16,17 +17,14 @@ Kod rozdzielono według **źródeł danych** i **warstw tematycznych CityGML 3.0
   - `overture_source.py`: lokalny loader **Overture Maps (`release 2026-12-16.0`, `theme=transportation`: `type=segment` + `type=connector`)** czytający z GeoParquet cache `data/cache/overture_mokotow_transport.parquet` (pobierany przez DuckDB + `httpfs`/`spatial` w `scripts/fetch_overture_transport.py`), z dopasowaniem kierunkowym `≤ 15°` i topologią węzłów.
 - `pipeline/layers/` — generatory modułów OGC CityGML 3.0:
   - `relief.py` (`dem:TINRelief`): model terenu ze Skarpą Warszawską (`Δ 40,2 m`) i analityczną siatką wysokości.
-  - `buildings.py` (`bldg:Building`): `13 406` budynków `OT_BUBD_A` (Master Geometry) + wysokości `NMPT`/kondygnacje.
+  - `buildings.py` (`bldg:Building`): **Master BDOT10k `OT_BUBD_A` + GUGiK `NMPT/NMT` + POI OSM** — `13 406` budynków (FOBUD, kondygnacje, `148` budynków wzbogaconych o `bldg:usage` i parterowe POI `amenity`/`shop`/`office` z OSM).
   - `transportation.py` (`tran:Road`, `tran:Railway`, `tran:Square`, `tran:Intersection`):
-    - **Pasy ruchu (`granularity="lane"`) + Overture LRS:** `6 167` odcinków `OT_SKJZ_L` (zagęszczonych co `≤ 2,0 m`) dopasowanych w `5 533` przypadkach do Overture Maps (`≤ 15°`) i podzielonych podłużnie według zakresów `between: [start, end]` (`534` podziały LRS → **`6 701` sekcji `tran:Section`** i **`11 682` pasów `tran:TrafficSpace`** z `tran:usage`, `speed_limits`, `road_surface`, `access_restrictions`), z geometrycznym wycięciem (`difference`) korytarza `3,2 m` wokół torów OSM (`351` pasów + `85` węzłów) + `2 420` dróg rowerowych (`6 980` wzbogaconych ciągów `OT_SKRP_L`).
-    - **Węzły topologiczne (`tran:Intersection` + Overture `connector`):** `2 919` przyciętych skrzyżowań powiązanych z `type=connector` (promień `≤ 5 m`), z atrybutami `overture_id` i dozwolonymi relacjami ruchu (`148` węzłów z zakazami skrętu `prohibited_transitions`).
-    - **Czynne pojedyncze torowiska (`tran:Railway`):** `367` czynnych torów OSM (`railway=tram|rail` bez `proposed`/`construction`/`disused`/`abandoned`/`razed`) w granicach `OT_ADMS_A` bez przyciągania do `OT_SKTR_L` (`25` nowych/niezależnych nitek `> 20 m` od BDOT10k, w tym ul. Rakowiecka), zagęszczonych co `≤ 2,0 m`, z podsypką `+0,09 m`, podkładami `+0,105 m` i szynami 3D `NMT + 0,12 m` (`polygonOffsetFactor: -4`).
-    - **Pasy zieleni / wyspy (`tran:AuxiliaryTrafficArea`):** `249` wysp `OT_PTKM_A ∩ OT_PTTR_A` (`+0,036 m`) oraz `528` terenów `OT_PTKM_A`/`OT_PTPL_A`.
-  - `vegetation.py` (`veg:SolitaryVegetationObject`, `veg:PlantCover`):
-    - `5 201` rzeczywistych drzew i pomników przyrody z `BDOT10k OT_OIPR_P` (`65` pomników przyrody, `850` iglastych, `4 286` liściastych; wysokości `NMPT - NMT` w zakresie `4–22 m`, renderowane w 4 `InstancedMesh`).
-    - `702` poligony pokrycia roślinnego (`OT_PTLZ_A`, `OT_PTTR_A`, `OT_PTUT_A`, `OT_KUSK_A`) drapowane na `+0,015 m` jako scalone `BufferGeometry`.
+    - **Jezdnie i pasy (`granularity="lane"`):** **Master osi BDOT10k `OT_SKJZ_L` + Master pasów/LRS Overture Maps (`2026-12-16.0`) & OSM** — `6 167` odcinków podzielonych przez LRS `between` (`534` podziały → `6 701` sekcji `tran:Section`, `11 690` pasów `tran:TrafficSpace`, `481` pasów skrętu `turnLane`), `40` czerwonych buspasów `3,25 m` (`Z + 0,062 m`) ze sprawdzoną zgodnością zwrotu osi (`dot < 0` → `shapely.reverse` dla `23` odcinków), płaskie zakończenia `cap_style=2`, `3 341` scalonych tarcz skrzyżowań `unary_union` (`Z + 0,058 m`) z `2 876` dopasowanymi węzłami Overture `connector` (`143` z zakazami skrętu).
+    - **Czynne pojedyncze torowiska (`tran:Railway`):** **Master OSM** (`railway=tram|rail` bez `proposed`/`construction`/`disused`/`abandoned`/`razed`) — `3 208` segmentów `≤ 25 m` w R-Tree (w tym `25` nowych korytarzy `> 20 m` od BDOT10k, m.in. ul. Rakowiecka), z wycięciem korytarza `3,2 m` (`difference`) w jezdniach (`351` pasów + `79` tarcz), zagęszczeniem `≤ 2,0 m` i szynami 3D na `NMT + 0,12 m` (`polygonOffsetFactor: -4`).
+    - **Pasy zieleni / wyspy (`tran:AuxiliaryTrafficArea`):** `256` wysp `OT_PTKM_A ∩ OT_PTTR_A` (`+0,036 m`) oraz `528` terenów `OT_PTKM_A`/`OT_PTPL_A`.
+  - `vegetation.py` (`veg:SolitaryVegetationObject`, `veg:PlantCover`): **Master BDOT10k + NMPT** — `5 201` drzew (`65` pomników przyrody, `850` iglastych, `4 286` liściastych, 4 `InstancedMesh`) i `702` poligony pokrycia roślinnego (`+0,015 m`).
   - `water.py` (`wtr:WaterBody`): `62` akweny (`OT_PTWP_A`, Wisła, Jez. Czerniakowskie).
-  - `city_furniture.py` (`frn:CityFurniture`): `502` przystanki (`426` z wielobryłowymi wiatami LoD2: peron `+0,15 m`, stalowe zadaszenie, półprzezroczyste ściany szklane, ławka, słupek rozkładowy — obrócone zgodnie z azymutem najbliższego `OT_SKJZ_L`/`OT_SKTR_L`, w 5 `InstancedMesh`) + **5 czynnych stacji Metra M1**.
+  - `city_furniture.py` (`frn:CityFurniture`): **Master OSM (przystanki ZTM)** — `532` sklastrowane (`≤ 8 m` po `name`/`ref`) przystanki ZTM (`127` tramwajowych wyrównanych frontem do najbliższego toru OSM + `405` autobusowych wyrównanych frontem do najbliższej jezdni; `518` z numerem słupka `ref`, `413` z wiatą LoD2, atrybuty `shelter`/`bench`/`bin`/`tactile_paving`/`lit`) + **5 czynnych stacji Metra M1**.
 - `pipeline/writers/` — zapis streamingowy `gml_writer.py` (OGC CityGML 3.0) oraz `rtree_packager.py` (`36` kafli STR R-Tree + `overview.bin`).
 
 ## Hierarchia wysokościowa Z (eliminacja Z-fighting)

@@ -147,7 +147,10 @@ def write_citygml3(bdot, dem, relief, buildings, transport, vegetation, water, f
             f.write(f'  <core:cityObjectMember><bldg:Building gml:id="{bid}">\n')
             f.write(f"    <gml:name>{xml_esc(b['name'])}</gml:name>\n")
             f.write(f"    <core:creationDate>{CREATION_DATE}</core:creationDate>\n")
-            _write_gen(f, {"osiedle": b["osiedle"], "egib_id": b["egib"], "height_source": b["h_src"]}, "    ")
+            _write_gen(f, {
+                "osiedle": b["osiedle"], "egib_id": b["egib"],
+                "height_source": b["h_src"], "osm_ground_floor_pois": b.get("pois", ""),
+            }, "    ")
             f.write(f'    <core:boundary><con:GroundSurface gml:id="{bid}_g"><core:lod2MultiSurface><gml:MultiSurface gml:id="{bid}_gms" srsName="{SRS_NAME}" srsDimension="3"><gml:surfaceMember>')
             _write_poly(f, f"{bid}_gp", g_ring, None, "")
             f.write("    </gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface></con:GroundSurface></core:boundary>\n")
@@ -169,6 +172,8 @@ def write_citygml3(bdot, dem, relief, buildings, transport, vegetation, water, f
             f.write(f'    <con:height><con:Height><con:highReference>highestRoofEdge</con:highReference><con:lowReference>lowestGroundPoint</con:lowReference><con:status>{b["h_status"]}</con:status><con:value uom="m">{b["h"]:.1f}</con:value></con:Height></con:height>\n')
             f.write(f"    <bldg:class>{b['bldg_class']}</bldg:class>\n")
             f.write(f"    <bldg:function>{xml_esc(b['fn'])}</bldg:function>\n")
+            for u_code in b.get("usages", []):
+                f.write(f"    <bldg:usage>{xml_esc(u_code)}</bldg:usage>\n")
             f.write(f"    <bldg:storeysAboveGround>{b['st']}</bldg:storeysAboveGround>\n")
             f.write("  </bldg:Building></core:cityObjectMember>\n")
 
@@ -350,8 +355,11 @@ def write_citygml3(bdot, dem, relief, buildings, transport, vegetation, water, f
             f.write(f"    <core:creationDate>{CREATION_DATE}</core:creationDate>\n")
             _write_gen(f, {
                 "ref": st["ref"], "network": st["network"],
-                "public_transport": st["public_transport"], "shelter": st["shelter"],
-                "azimuth_deg": st["az_deg"], "aligned_to": st["corridor"],
+                "public_transport": st["public_transport"], "stop_mode": st.get("stop_mode", "bus"),
+                "shelter": st["shelter"], "bench": st.get("bench", ""),
+                "bin": st.get("bin", ""), "tactile_paving": st.get("tactile_paving", ""),
+                "lit": st.get("lit", ""), "azimuth_deg": st["az_deg"],
+                "aligned_to": st["corridor"], "osm_master": True,
             }, "    ")
             f.write(f'    <core:lod0Point><gml:Point gml:id="{sid}_PT" srsName="{SRS_NAME}" srsDimension="3"><gml:pos>{st["e"]:.1f} {st["n"]:.1f} {st["z"]:.1f}</gml:pos></gml:Point></core:lod0Point>\n')
             # LoD2 MultiSurface: boarding platform (+0.15 m) + shelter canopy (+2.55 m) oriented by corridor azimuth

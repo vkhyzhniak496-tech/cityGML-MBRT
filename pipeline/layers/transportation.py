@@ -17,6 +17,7 @@ import collections
 import math
 
 import numpy as np
+import shapely
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import substring, unary_union
 from shapely.strtree import STRtree
@@ -128,6 +129,8 @@ def _enrich_road_from_osm(line, props, osm):
     res["osm_way_id"] = best["osm_id"]
     res["osm_timestamp"] = best["timestamp"]
     res["osm_newer"] = osm_newer
+    u_osm = line_dir_unit(best["geom"])
+    res["osm_dir_unit"] = (-u_osm[0], -u_osm[1]) if tags.get("oneway") == "-1" else u_osm
 
     applied = []
     bus_val = (
@@ -204,6 +207,7 @@ def _parse_lane_plan(seg):
             is_bus = True
 
         turn = turn_toks[li] if li < len(turn_toks) else ""
+        is_turn_pocket = bool(turn and any(k in turn.lower() for k in ("left", "right")) and "through" not in turn.lower())
         if oneway:
             direction = "forwards"
         elif n_lanes == 1:
@@ -213,8 +217,9 @@ def _parse_lane_plan(seg):
 
         lanes.append({
             "index": li,
-            "func": "busLane" if is_bus else "drivingLane",
+            "func": "busLane" if is_bus else ("turnLane" if is_turn_pocket else "drivingLane"),
             "is_bus": is_bus,
+            "is_turn": is_turn_pocket,
             "direction": direction,
             "turn": turn,
         })
@@ -587,6 +592,7 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
                 "maxspeed": enr["maxspeed"], "bdot_version": enr["bdot_version"],
                 "osm_way_id": enr["osm_way_id"], "osm_timestamp": enr["osm_timestamp"],
                 "osm_newer": enr["osm_newer"], "osm_applied": enr["osm_applied"],
+                "osm_dir_unit": enr.get("osm_dir_unit"),
             })
 
     trimmed_roads, intersections = _trim_road_network(raw_roads)
@@ -603,6 +609,8 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
     overture_matched_conns = 0
     overture_prohib_nodes = 0
     overture_enriched_paths = 0
+    bus_dir_reversed_cnt = 0
+    turn_lane_cnt = 0
 
     for seg in trimmed_roads:
         base_line = seg["trimmed_line"]
@@ -653,11 +661,30 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
                 if ov_usage == "bus" and not seg_eff["bus_lanes"]:
                     seg_eff["bus_lanes"] = "overture:bus"
 
+            # Verify travel-direction alignment between BDOT10k axis and Overture/OSM traffic vector:
+            # If dot(u_bdot, u_traffic) < 0 -> reverse vertex order so outer right bus lane (-hw side)
+            # ALWAYS sits on the RIGHT side in the direction of travel!
+            u_bdot = line_dir_unit(sub_line)
+            ref_dir = (ov_sl.get("ov_dir_unit") if ov_sl else None) or seg_eff.get("osm_dir_unit")
+            if ref_dir is not None:
+                if (u_bdot[0] * ref_dir[0] + u_bdot[1] * ref_dir[1]) < 0.0:
+                    sub_line = shapely.reverse(sub_line)
+                    if seg_eff.get("bus_lanes"):
+                        bus_dir_reversed_cnt += 1
+
             # Densify road axis to <= 2.0 m BEFORE NMT Z-sampling!
             pts, normals = compute_polyline_normals(sub_line, densify_step=2.0)
             if len(pts) < 2:
                 continue
             lane_plan = _parse_lane_plan(seg_eff)
+            # If Overture LRS widens this sub-section before a junction (ov_width > base_width + 1.8 m),
+            # add an explicit turn-pocket lane in `lane_plan`!
+            if ov_sl and ov_sl.get("ov_width") and ov_sl["ov_width"] > seg["width_m"] + 1.8 and len(lane_plan) < 6:
+                lane_plan.append({
+                    "index": len(lane_plan), "func": "turnLane", "is_bus": False,
+                    "is_turn": True, "direction": "forwards", "turn": "right",
+                })
+            turn_lane_cnt += sum(1 for l in lane_plan if l.get("is_turn"))
             n_lanes = len(lane_plan)
             W = seg_eff["width_m"]
             hw = W / 2.0
@@ -960,10 +987,14 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
                 cycle_chunks.append(arr)
                 cycle_count += 1
 
-    # Build STRtree of all road + rail corridors for azimuth alignment of CityFurniture bus/tram stops!
+    # Build SEPARATE STRtrees for active OSM tram tracks & BDOT10k roads (front-facing ZTM stop alignment!)
     corridor_geoms = [g for g, _ in road_lines_for_az]
     corridor_types = [t for _, t in road_lines_for_az]
     corridor_tree = STRtree(corridor_geoms) if corridor_geoms else None
+    tram_corridor_geoms = list(active_osm_track_lines)
+    tram_corridor_tree = STRtree(tram_corridor_geoms) if tram_corridor_geoms else None
+    road_corridor_geoms = [g for g, t in road_lines_for_az if t == "OT_SKJZ_L"]
+    road_corridor_tree = STRtree(road_corridor_geoms) if road_corridor_geoms else None
 
     return {
         "ptkm_pos": np.concatenate(ptkm_chunks, axis=0) if ptkm_chunks else np.zeros((0, 3), dtype=np.float32),
@@ -993,10 +1024,15 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
         "corridor_tree": corridor_tree,
         "corridor_geoms": corridor_geoms,
         "corridor_types": corridor_types,
+        "tram_corridor_tree": tram_corridor_tree,
+        "tram_corridor_geoms": tram_corridor_geoms,
+        "road_corridor_tree": road_corridor_tree,
+        "road_corridor_geoms": road_corridor_geoms,
         "stats": {
             "streets": len(road_gml_sections),
             "road_segments": len(road_meta),
             "lane_traffic_spaces": total_lane_spaces,
+            "turn_lanes": turn_lane_cnt,
             "intersections": len(inter_meta),
             "individual_tracks": len(track_records),
             "independent_osm_tracks": independent_osm_track_cnt,
@@ -1009,6 +1045,7 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
             "osm_enriched_roads": osm_enriched_cnt,
             "osm_newer_roads": osm_newer_cnt,
             "bus_lane_segments": len(bus_meta),
+            "bus_dir_reversed": bus_dir_reversed_cnt,
             "overture_release": overture.release if overture is not None else "",
             "overture_matched_roads": overture_matched_roads,
             "overture_lrs_splits": overture_lrs_splits,

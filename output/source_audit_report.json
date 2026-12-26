@@ -1,0 +1,100 @@
+{
+  "bdot10k": {
+    "OT_ADMS_A": {
+      "nazwa": "Mokotów",
+      "lokalnyId": "38F62224-BC20-F520-E053-CA2BA8C0BE14",
+      "wersja": "2025-06-01T12:00:00",
+      "area_km2": 35.39,
+      "vertices": 1209,
+      "bounds": [
+        635427.55,
+        479495.69,
+        643825.05,
+        485660.13
+      ]
+    },
+    "OT_BUBD_A": {
+      "total": 13428,
+      "with_FOBUD": 13428,
+      "with_storeys": 13390,
+      "with_lokalnyId": 13428
+    },
+    "OT_OIPR_P": {
+      "total": 5232,
+      "natural_monuments": 88
+    },
+    "OT_PTLZ_A": 178,
+    "OT_PTTR_A": 443,
+    "OT_PTUT_A": 57,
+    "OT_SKJZ_L": {
+      "total": 6188,
+      "with_width": 5737,
+      "with_surface": 6188
+    },
+    "OT_PTKM_A": 4
+  },
+  "osm": {
+    "rejected_planned_disused": 18,
+    "stops": {
+      "total_stop_elements": 986,
+      "public_transport=stop_position": 517,
+      "railway=tram_stop": 100,
+      "highway=bus_stop": 410,
+      "public_transport=platform": 469
+    },
+    "stop_attributes": {
+      "name": 983,
+      "ref": 949,
+      "network": 969,
+      "shelter": 527,
+      "tactile_paving": 459,
+      "bench": 438,
+      "bin": 420,
+      "lit": 401
+    },
+    "active_rail_tracks": {
+      "railway=rail": 63,
+      "railway=tram": 290,
+      "railway=subway": 6
+    },
+    "road_lane_tags": {
+      "total_highway_ways": 12178,
+      "maxspeed": 2840,
+      "surface": 8243,
+      "lanes": 2617,
+      "lanes:backward": 159,
+      "turn:lanes:backward": 72,
+      "cycleway": 718,
+      "lanes:forward": 162,
+      "turn:lanes:forward": 78,
+      "turn:lanes": 515,
+      "psv:lanes": 13,
+      "bus:lanes": 11
+    },
+    "ground_floor_pois": {
+      "office": 39,
+      "amenity": 101,
+      "shop": 79
+    }
+  },
+  "overture": {
+    "release": "2026-12-16.0",
+    "parquet_mb": 5.45,
+    "counts": {
+      "segment:rail": 317,
+      "segment:road": 24091,
+      "connector:connector": 46416
+    },
+    "lrs_coverage": {
+      "speed_limits_non_null": 2106,
+      "speed_limits_with_between": 167,
+      "road_surface_non_null": 17025,
+      "road_surface_with_between": 2324,
+      "width_rules_non_null": 263,
+      "width_rules_with_between": 125,
+      "access_restrictions_non_null": 6901,
+      "access_restrictions_with_between": 1706,
+      "segments_with_prohibited_transitions": 291
+    }
+  }
+}

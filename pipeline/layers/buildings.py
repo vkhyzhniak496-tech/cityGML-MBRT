@@ -68,7 +68,7 @@ def build_buildings_layer(bdot, dem, osm, center_e, center_n):
             zg_c = dem.sample_nmt(c_pt.x, c_pt.y)
             z_ground = round(min(dem.sample_nmt(e, n) for e, n in ext_ccw), 2)
 
-            # OSM named building & explicit height lookup (attribute dictionary only)
+            # OSM named building, explicit height & ground-floor POIs (amenity, shop, office)
             osm_name, osm_h = "", None
             if osm.bldg_tree is not None:
                 for ci in osm.bldg_tree.query(c_pt):
@@ -81,6 +81,21 @@ def build_buildings_layer(bdot, dem, osm, center_e, center_n):
                             except ValueError:
                                 pass
                         break
+
+            bldg_usages = []
+            bldg_pois = []
+            if getattr(osm, "poi_tree", None) is not None:
+                p_env = poly.buffer(1.0)
+                for pi in osm.poi_tree.query(p_env):
+                    po = osm.pois[int(pi)]
+                    if p_env.contains(po["geom"]):
+                        u_code = f"{po['kind']}:{po['value']}"
+                        if u_code not in bldg_usages:
+                            bldg_usages.append(u_code)
+                        lbl = f"{po['name']} ({u_code})" if po["name"] else u_code
+                        if lbl not in bldg_pois:
+                            bldg_pois.append(lbl)
+            pois_str = "; ".join(bldg_pois[:4])
 
             h_est = round(max(2.8, storeys * FLOOR_SCALE.get(cat, 3.2) + (1.0 if storeys >= 3 else 0.6)), 2)
             ndsm = dem.sample_ndsm_box(be0, bn0, be1, bn1)
@@ -136,6 +151,7 @@ def build_buildings_layer(bdot, dem, osm, center_e, center_n):
                 "zg": z_ground, "zr": z_roof, "h_src": h_src, "h_status": h_status,
                 "area": round(poly.area, 1), "osiedle": osiedle_nm,
                 "egib": p.get("identyfikatorEGiB", ""), "ver": p.get("wersja", ""),
+                "usages": bldg_usages[:4], "pois": pois_str,
                 "ce": round(c_pt.x, 1), "cn": round(c_pt.y, 1), "ext": ext_ccw,
             })
 

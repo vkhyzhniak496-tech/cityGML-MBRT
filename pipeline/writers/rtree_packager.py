@@ -177,7 +177,7 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
 
     # Compact metadata tables
     b_compact = [
-        [b["id"], b["name"], b["cat_i"], b["fn"], b["st"], b["h"], b["zg"], b["zr"], b["h_src"], b["area"], b["osiedle"], b["egib"], b["ce"], b["cn"]]
+        [b["id"], b["name"], b["cat_i"], b["fn"], b["st"], b["h"], b["zg"], b["zr"], b["h_src"], b["area"], b["osiedle"], b["egib"], b["ce"], b["cn"], b.get("pois", "")]
         for b in buildings["records"]
     ]
     r_compact = [
@@ -316,9 +316,11 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
 
     counts = {
         "buildings": len(buildings["records"]),
+        "buildings_with_osm_pois": sum(1 for b in buildings["records"] if b.get("pois")),
         "streets": transport["stats"]["streets"],
         "road_segments": transport["stats"]["road_segments"],
         "lane_traffic_spaces": transport["stats"]["lane_traffic_spaces"],
+        "turn_lanes": transport["stats"]["turn_lanes"],
         "intersections": transport["stats"]["intersections"],
         "individual_tracks": transport["stats"]["individual_tracks"],
         "independent_osm_tracks": transport["stats"]["independent_osm_tracks"],
@@ -329,6 +331,7 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
         "ptkm_plazas": transport["stats"]["ptkm_plazas"],
         "green_medians": transport["stats"]["green_medians"],
         "bus_lane_segments": transport["stats"]["bus_lane_segments"],
+        "bus_dir_reversed": transport["stats"]["bus_dir_reversed"],
         "osm_enriched_roads": transport["stats"]["osm_enriched_roads"],
         "overture_release": transport["stats"]["overture_release"],
         "overture_matched_roads": transport["stats"]["overture_matched_roads"],
@@ -342,7 +345,10 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
         "trees_coniferous": vegetation["stats"]["trees_coniferous"],
         "waterbodies": len(water["records"]),
         "transit_stops": furniture["stats"]["transit_stops"],
+        "tram_stops": furniture["stats"]["tram_stops"],
+        "bus_stops": furniture["stats"]["bus_stops"],
         "stops_with_shelter": furniture["stats"]["stops_with_shelter"],
+        "stops_with_ref": furniture["stats"]["stops_with_ref"],
         "metro_stations": furniture["stats"]["metro_stations_active"],
         "osm_planned_rejected": furniture["stats"]["osm_planned_rejected"],
         "tin_triangles_gml": len(relief["tin_tris_gml"]),

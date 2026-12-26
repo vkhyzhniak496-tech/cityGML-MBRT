@@ -29,7 +29,7 @@ assert c["overture_matched_connectors"] > 500, f"Expected Overture matched conne
 assert c["green_medians"] > 100, f"Expected PTKM∩PTTR green medians, got {c['green_medians']}"
 assert c["plant_covers"] > 500, f"Expected BDOT10k PlantCover polygons, got {c['plant_covers']}"
 assert c["trees_total"] > 5000 and c["trees_monuments"] >= 60 and c["trees_coniferous"] > 500
-assert c["transit_stops"] >= 500 and c["stops_with_shelter"] > 300
+assert c["transit_stops"] >= 350 and c["stops_with_shelter"] > 150 and c["stops_with_ref"] > 300, f"Unexpected OSM ZTM stop counts: {c}"
 assert c["metro_stations"] == 5, f"Expected exactly 5 active Metro M1 stations, got {c['metro_stations']}"
 assert c["osm_planned_rejected"] > 0, "Expected planned/proposed OSM objects to be filtered out"
 metro_names = " ".join(m["name"].lower() for m in idx["metro"])

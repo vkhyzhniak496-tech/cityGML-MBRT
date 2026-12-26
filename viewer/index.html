@@ -1344,8 +1344,8 @@ function showDistrictSummary() {
       'Jednostka ADMS': `Mokotów (${m.adms_unit.area_km2} km², ${m.adms_unit.vertices} pkt)`,
       'Indeks & CPU': `STR R-Tree (${m.tile_count} kafli, cache: ${MAX_CACHED_TILES}) • 0% CPU idle`,
       'Zakres NMT (Skarpa)': `${m.z_min_terrain} – ${m.z_max_terrain} m n.p.m.`,
-      'Budynki (OT_BUBD_A)': `${c.buildings.toLocaleString('pl-PL')} (BDOT10k Master)`,
-      'Pasy ruchu (granularity=lane)': `${c.lane_traffic_spaces.toLocaleString('pl-PL')} pasów (${c.road_segments.toLocaleString('pl-PL')} sekcji, ${c.bus_lane_segments} buspasów)`,
+      'Budynki (OT_BUBD_A)': `${c.buildings.toLocaleString('pl-PL')} (BDOT10k Master, ${c.buildings_with_osm_pois ?? 0} z POI OSM)`,
+      'Pasy ruchu (granularity=lane)': `${c.lane_traffic_spaces.toLocaleString('pl-PL')} pasów (${c.road_segments.toLocaleString('pl-PL')} sekcji, ${c.bus_lane_segments} buspasów, ${c.turn_lanes ?? 0} pasów skrętu)`,
       'Overture Maps LRS (segment)': `${(c.overture_matched_roads ?? 0).toLocaleString('pl-PL')} dop. (${c.overture_lrs_splits ?? 0} podziałów LRS, ${c.overture_release || '2026-12-16.0'})`,
       'Overture Maps Connector (≤5m)': `${(c.overture_matched_connectors ?? 0).toLocaleString('pl-PL')} węzłów (${c.overture_prohibited_turn_nodes ?? 0} z zakazami skrętu)`,
       'Pojedyncze tory (OSM ADMS)': `${c.individual_tracks} nitek (${c.independent_osm_tracks ?? 0} niezależnych >20m od BDOT, densify ≤2m)`,
@@ -1353,7 +1353,7 @@ function showDistrictSummary() {
       'Drogi rowerowe / pasy zieleni': `${c.cycleways.toLocaleString('pl-PL')} DDR / ${c.green_medians} wysp PTKM∩PTTR`,
       'Zieleń wysoka (OT_OIPR_P)': `${c.trees_total.toLocaleString('pl-PL')} drzew (${c.trees_monuments} pomników przyrody, ${c.trees_coniferous} iglastych)`,
       'Pokrycie roślinne (PlantCover)': `${c.plant_covers} poligonów (PTLZ/PTTR/PTUT/KUSK)`,
-      'Wiaty LoD2 & Metro M1': `${c.transit_stops} przystanków (${c.stops_with_shelter} z wiatą) + ${c.metro_stations} stacji M1`,
+      'Przystanki ZTM (OSM Master)': `${c.transit_stops} (${c.tram_stops ?? 0} tram., ${c.bus_stops ?? 0} aut., ${c.stops_with_ref ?? 0} z nr słupka, ${c.stops_with_shelter} z wiatą) + ${c.metro_stations} M1`,
       'Odrzucone obiekty planowane': `${c.osm_planned_rejected} (proposed/construction — 0 fikcyjnego metra)`,
       'CityGML 3.0 (.gml.gz)': `${m.gml_gz_mb} MB (0 błędów XSD)`,
     },
@@ -1562,6 +1562,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
         'Wysokość': `${b[5]} m`, 'Źródło wysokości': b[8],
         'Rzędna gruntu / dachu': `${b[6]} / ${b[7]} m n.p.m.`,
         'Powierzchnia': `${b[9]} m²`, 'ID EGiB': b[11] || '—',
+        'Usługi / parter (OSM POI)': b[14] || '—',
         'EPSG:2180': `E ${b[12]}, N ${b[13]}`,
       },
       xml: `<bldg:Building gml:id="${b[0]}">\n  <gml:name>${b[1]}</gml:name>\n  <con:height><con:Height><con:value uom="m">${b[5]}</con:value></con:Height></con:height>\n  <bldg:storeysAboveGround>${b[4]}</bldg:storeysAboveGround>\n</bldg:Building>`
@@ -1639,19 +1640,23 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   } else if (hit.kind === 'stop') {
     const st = hit.data;
     showInspector({
-      id: st.id, module: 'frn:CityFurniture (Wiata przystankowa LoD2)', name: st.name,
+      id: st.id, module: 'frn:CityFurniture (Przystanek ZTM — OSM Master)', name: st.name,
       attrs: {
-        'Typ BDOT10k': st.kind,
-        'Nr słupka (ref)': st.ref || '—',
+        'Typ przystanku': st.kind,
+        'Nr słupka ZTM (ref)': st.ref || '—',
         'Sieć (network)': st.network || 'ZTM Warszawa',
         'OSM public_transport': st.public_transport || 'platform',
         'Wiata (shelter)': st.shelter,
-        'Azymut wyrównania': `${st.az_deg}° (równolegle do ${st.corridor})`,
+        'Ławka (bench) / Kosz (bin)': `${st.bench || '—'} / ${st.bin || '—'}`,
+        'Płyty dotykowe (tactile_paving)': st.tactile_paving || '—',
+        'Oświetlenie (lit)': st.lit || '—',
+        'Skupione obiekty OSM (≤8 m)': st.clustered_osm_count || 1,
+        'Azymut (frontem do toru/pasa)': `${st.az_deg}° (równolegle do ${st.corridor})`,
         'Peron / zadaszenie': 'Podest +0.15 m | Wiata szklano-stalowa + ławka + słupek',
         'Rzędna NMT': `${st.z} m n.p.m.`,
         'EPSG:2180': `E ${st.e}, N ${st.n}`,
       },
-      xml: `<frn:CityFurniture gml:id="${st.id}">\n  <gml:name>${st.name}</gml:name>\n  <frn:class>${st.has_shelter ? 'busShelter' : 'transitStopPole'}</frn:class>\n  <frn:function>${st.kind}</frn:function>\n</frn:CityFurniture>`
+      xml: `<frn:CityFurniture gml:id="${st.id}">\n  <gml:name>${st.name}</gml:name>\n  <core:genericAttribute><gen:StringAttribute><gen:name>ref</gen:name><gen:value>${st.ref || ''}</gen:value></gen:StringAttribute></core:genericAttribute>\n  <core:genericAttribute><gen:StringAttribute><gen:name>shelter</gen:name><gen:value>${st.shelter}</gen:value></gen:StringAttribute></core:genericAttribute>\n  <frn:class>${st.has_shelter ? 'busShelter' : 'transitStopPole'}</frn:class>\n  <frn:function>${st.kind}</frn:function>\n</frn:CityFurniture>`
     }, true);
   } else if (hit.kind === 'tree') {
     const t = hit.data;
