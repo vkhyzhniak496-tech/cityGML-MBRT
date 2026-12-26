@@ -30,6 +30,7 @@ assert c["green_medians"] > 100, f"Expected PTKM∩PTTR green medians, got {c['g
 assert c["plant_covers"] > 500, f"Expected BDOT10k PlantCover polygons, got {c['plant_covers']}"
 assert c["trees_total"] > 5000 and c["trees_monuments"] >= 60 and c["trees_coniferous"] > 500
 assert c["transit_stops"] >= 350 and c["stops_with_shelter"] > 150 and c["stops_with_ref"] > 300, f"Unexpected OSM ZTM stop counts: {c}"
+assert c["osm_platforms"] >= 100 and c["stops_on_osm_platform"] >= 50, f"Expected extruded OSM platforms, got {c.get('osm_platforms')}/{c.get('stops_on_osm_platform')}"
 assert c["metro_stations"] == 5, f"Expected exactly 5 active Metro M1 stations, got {c['metro_stations']}"
 assert c["osm_planned_rejected"] > 0, "Expected planned/proposed OSM objects to be filtered out"
 metro_names = " ".join(m["name"].lower() for m in idx["metro"])
@@ -37,7 +38,7 @@ assert "sobieskiego" not in metro_names, f"Phantom planned station leaked into m
 
 # Verify overview.bin TOC includes PlantCover + Instanced Trees (and NO stray ov_rail_pos!)
 ov_toc = idx["overview_toc"]
-for req_key in ("pc_forest_pos", "pc_park_pos", "pc_grass_pos", "tree_inst", "ov_tram_pos"):
+for req_key in ("pc_forest_pos", "pc_park_pos", "pc_grass_pos", "tree_inst", "ov_tram_pos", "plat_top_pos", "plat_wall_pos"):
     assert req_key in ov_toc and ov_toc[req_key]["count"] > 0, f"Missing/empty overview TOC entry: {req_key}"
 assert "ov_rail_pos" not in ov_toc, "Legacy ov_rail_pos must not be in overview_toc"
 assert idx["meta"].get("build_id"), "Expected build_id cache-buster in rtree_index.json"
@@ -97,6 +98,7 @@ assert "ortho_mokotow_full.jpg" not in html, "Orthophoto texture should be remov
 assert "rail_tri_pos" in html and "BUILD_V" in html, "Expected cache-busted rail_tri_pos in viewer/index.html"
 assert "overture_id" in html and "overture_lrs_between" in html and "permitted_relations" in html, "Expected Overture attributes in viewer/index.html"
 assert "Line.threshold = 0.8" in html and "intersectObject" in html and "polygonOffsetFactor: -2.4" in html, "Expected exact raycasting & red busLane material in viewer/index.html"
+assert "terrain: false" in html and "baseGroups.terrain.visible = false" in html, "Expected TINRelief terrain hidden by default"
 
 match = re.search(r'<script type="module">([\s\S]*?)</script>', html)
 assert match

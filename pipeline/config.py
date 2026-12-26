@@ -18,6 +18,7 @@ NMPT_HI_ASC = os.path.join(EXT_DIR, "nmpt_mokotow_corridor.asc")
 ORTHO_FULL_JPG = os.path.join(EXT_DIR, "ortho_mokotow_full.jpg")
 OSM_MAIN_JSON = os.path.join(EXT_DIR, "osm_mokotow_full_meta.json")
 OSM_STOPS_CYCLE_JSON = os.path.join(EXT_DIR, "osm_mokotow_stops_cycle.json")
+OSM_FOOT_PLATFORMS_JSON = os.path.join(EXT_DIR, "osm_mokotow_foot_platforms.json")
 OVERTURE_PARQUET = os.path.join(CACHE_DIR, "overture_mokotow_transport.parquet")
 GML_OUTPUT_PATH = os.path.join(OUT_DIR, "warszawa_mokotow_citygml3.gml")
 GML_GZ_OUTPUT_PATH = os.path.join(VIEWER_DATA_DIR, "warszawa_mokotow_citygml3.gml.gz")
@@ -36,6 +37,9 @@ Z_OFF_SKTR_TRACK = 0.09
 Z_OFF_SLEEPERS = 0.105
 Z_OFF_RAILS = 0.12
 Z_OFF_PLATFORM = 0.15
+Z_OFF_PLATFORM_BASE = 0.09
+Z_OFF_PLATFORM_HEIGHT = 0.30
+Z_OFF_PLATFORM_TOP = Z_OFF_PLATFORM_BASE + Z_OFF_PLATFORM_HEIGHT
 
 Z_REF = 80.0
 SRS_NAME = "urn:ogc:def:crs,crs:EPSG::2180,crs:EPSG::9651"

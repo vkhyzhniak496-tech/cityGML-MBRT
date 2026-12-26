@@ -399,7 +399,6 @@ def _smooth_line_nmt(line, dem, sigma_m=12.0, densify_step=2.0, z_start_pin=None
 def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None):
     bdot_roads = bdot.load_layer("OT_SKJZ_L")
     bdot_trams = bdot.load_layer("OT_SKTR_L")
-    bdot_paths = bdot.load_layer("OT_SKRP_L")
     bdot_ptkm = bdot.load_layer("OT_PTKM_A")
     bdot_ptpl = bdot.load_layer("OT_PTPL_A")
     bdot_pttr = bdot.load_layer("OT_PTTR_A")
@@ -1099,35 +1098,50 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
             emit_track_chunk(ln, full_pts, full_z_sm, trk["rw_type"], trk["name"], trk["src"], trk["osm_id"], trk["ver"])
 
     # ------------------------------------------------------------------
-    # 5. Footpaths & Dedicated Cycleways (OT_SKRP_L + OSM highway=cycleway + Overture footway/cycleway, Z + 0.045 m)
+    # 5. Footpaths & Dedicated Cycleways — 100% Active OSM ONLY (no BDOT10k OT_SKRP_L duplicates!)
+    #    - Active OSM `highway=cycleway`, `highway=footway`, `highway=path` (bicycle=yes/designated -> cycle)
+    #    - Excludes proposed/construction/disused, `footway=crossing`, and connectors inside tran:Intersection aprons!
     # ------------------------------------------------------------------
     foot_chunks, cycle_chunks = [], []
     foot_count, cycle_count = 0, 0
-    for pf in bdot_paths:
-        rodzaj = pf["props"].get("rodzaj", "ciąg pieszy")
-        is_c = "rower" in rodzaj.lower()
-        for line in iter_lines(pf["geom"], 1.5):
-            if overture is not None:
-                ov_p = overture.match_path_lrs(line, max_dist=10.0)
-                if ov_p:
-                    overture_enriched_paths += 1
-                    if ov_p["ov_class"] == "cycleway":
-                        is_c = True
-            hw = 1.2 if is_c else 0.9
-            L_pts, R_pts, _ = polyline_to_ribbon_strips(line, hw, densify_step=12.0)
+    inter_apron_union = unary_union([e["mpoly"] for e in merged_inter_entries]) if merged_inter_entries else None
+    inter_apron_tree = STRtree([e["mpoly"] for e in merged_inter_entries]) if merged_inter_entries else None
+
+    def _clip_out_intersections(geom):
+        if inter_apron_tree is None:
+            return geom
+        hits = inter_apron_tree.query(geom)
+        if len(hits) == 0:
+            return geom
+        cands = [merged_inter_entries[int(hi)]["mpoly"] for hi in hits if merged_inter_entries[int(hi)]["mpoly"].intersects(geom)]
+        if not cands:
+            return geom
+        return geom.difference(unary_union(cands))
+
+    for fw in osm.footways:
+        g = fw["geom"]
+        if not bdot.prep_mokotow.intersects(g):
+            continue
+        cl = g if bdot.prep_mokotow.contains(g) else g.intersection(bdot.mokotow_poly)
+        cl = _clip_out_intersections(cl)
+        for line in iter_lines(cl, 2.5):
+            if overture is not None and overture.match_path_lrs(line, max_dist=8.0):
+                overture_enriched_paths += 1
+            L_pts, R_pts, _ = polyline_to_ribbon_strips(line, 0.85, densify_step=14.0)
             arr = _pack_ribbon_tris(L_pts, R_pts, dem, Z_OFF_SKDR_CYCLE, center_e, center_n)
             if arr is not None:
-                if is_c:
-                    cycle_chunks.append(arr); cycle_count += 1
-                else:
-                    foot_chunks.append(arr); foot_count += 1
+                foot_chunks.append(arr)
+                foot_count += 1
 
     for cw in osm.cycleways:
         g = cw["geom"]
         if not bdot.prep_mokotow.intersects(g):
             continue
         cl = g if bdot.prep_mokotow.contains(g) else g.intersection(bdot.mokotow_poly)
+        cl = _clip_out_intersections(cl)
         for line in iter_lines(cl, 2.0):
+            if overture is not None and overture.match_path_lrs(line, max_dist=8.0):
+                overture_enriched_paths += 1
             L_pts, R_pts, _ = polyline_to_ribbon_strips(line, 1.25, densify_step=12.0)
             arr = _pack_ribbon_tris(L_pts, R_pts, dem, Z_OFF_SKDR_CYCLE + 0.003, center_e, center_n)
             if arr is not None:
@@ -1175,6 +1189,7 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
         "tram_corridor_geoms": tram_corridor_geoms,
         "road_corridor_tree": road_corridor_tree,
         "road_corridor_geoms": road_corridor_geoms,
+        "smoothed_track_profiles": [(pts, z_sm) for pts, _, z_sm in track_prelim if len(pts) >= 2],
         "stats": {
             "streets": len(road_gml_sections),
             "road_segments": len(road_meta),

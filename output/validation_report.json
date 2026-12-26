@@ -1,14 +1,14 @@
 {
   "file": "warszawa_mokotow_citygml3.gml",
-  "file_size_kb": 173560.0,
+  "file_size_kb": 174316.6,
   "standard": "OGC CityGML 3.0 (GML 3.2 Encoding)",
   "valid": true,
   "xml_well_formed": true,
-  "xsd_elements_sequence_checked": 243940,
-  "unique_gml_ids": 399779,
+  "xsd_elements_sequence_checked": 245355,
+  "unique_gml_ids": 401303,
   "xlink_hrefs_verified": 176418,
-  "linear_rings_3d_checked": 206108,
-  "vertices_3d_checked": 2224289,
+  "linear_rings_3d_checked": 207352,
+  "vertices_3d_checked": 2231328,
   "city_object_members": {
     "dem:ReliefFeature": 1,
     "bldg:Building": 13406,
@@ -18,7 +18,7 @@
     "veg:PlantCover": 702,
     "veg:SolitaryVegetationObject": 5201,
     "wtr:WaterBody": 62,
-    "frn:CityFurniture": 537
+    "frn:CityFurniture": 676
   },
   "errors": [],
   "warnings": []

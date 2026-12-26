@@ -16,7 +16,7 @@ import os
 from shapely.geometry import LineString, Point, Polygon
 from shapely.strtree import STRtree
 
-from pipeline.config import OSM_MAIN_JSON, OSM_STOPS_CYCLE_JSON
+from pipeline.config import OSM_FOOT_PLATFORMS_JSON, OSM_MAIN_JSON, OSM_STOPS_CYCLE_JSON
 from pipeline.geo_utils import parse_iso_dt, wgs84_to_2180
 
 
@@ -45,10 +45,12 @@ def is_planned_or_construction(tags):
 
 
 class OSMSource:
-    def __init__(self, main_path=OSM_MAIN_JSON, stops_path=OSM_STOPS_CYCLE_JSON):
+    def __init__(self, main_path=OSM_MAIN_JSON, stops_path=OSM_STOPS_CYCLE_JSON, foot_plat_path=OSM_FOOT_PLATFORMS_JSON):
         self.roads = []
         self.rails = []
         self.cycleways = []
+        self.footways = []
+        self.platform_polys = []
         self.buildings = []
         self.pois = []
         self.stops = []
@@ -58,6 +60,8 @@ class OSMSource:
         self._load_file(main_path)
         if os.path.exists(stops_path):
             self._load_file(stops_path)
+        if os.path.exists(foot_plat_path):
+            self._load_file(foot_plat_path)
 
         self.road_tree = STRtree([r["geom"] for r in self.roads]) if self.roads else None
         self.rail_tree = STRtree([r["geom"] for r in self.rails]) if self.rails else None
@@ -79,6 +83,8 @@ class OSMSource:
             "road": {r["osm_id"] for r in self.roads},
             "rail": {r["osm_id"] for r in self.rails},
             "cycle": {c["osm_id"] for c in self.cycleways},
+            "foot": {fw["osm_id"] for fw in self.footways},
+            "plat_poly": {pp["osm_id"] for pp in self.platform_polys},
             "bldg": {b["osm_id"] for b in self.buildings},
         }
 
@@ -149,10 +155,24 @@ class OSMSource:
             }
 
             hw = tags.get("highway", "")
-            if hw == "cycleway" and wid not in seen_way_ids["cycle"]:
-                seen_way_ids["cycle"].add(wid)
-                self.cycleways.append(dict(rec_base, geom=LineString(pts)))
-            elif hw and hw not in ("footway", "path", "steps", "pedestrian") and wid not in seen_way_ids["road"]:
+            is_crossing = tags.get("footway") == "crossing" or tags.get("cycleway") == "crossing"
+            is_underground = (
+                tags.get("tunnel") == "yes"
+                or tags.get("indoor") == "yes"
+                or str(tags.get("layer", "")).startswith("-")
+                or tags.get("subway") == "yes"
+            )
+            bic_ok = tags.get("bicycle") in ("yes", "designated")
+
+            if not is_crossing and not is_underground:
+                if (hw == "cycleway" or (hw in ("path", "footway") and bic_ok)) and wid not in seen_way_ids["cycle"]:
+                    seen_way_ids["cycle"].add(wid)
+                    self.cycleways.append(dict(rec_base, geom=LineString(pts)))
+                elif hw in ("footway", "path") and wid not in seen_way_ids["foot"]:
+                    seen_way_ids["foot"].add(wid)
+                    self.footways.append(dict(rec_base, geom=LineString(pts)))
+
+            if hw and hw not in ("cycleway", "footway", "path", "steps", "pedestrian", "platform") and wid not in seen_way_ids["road"]:
                 seen_way_ids["road"].add(wid)
                 self.roads.append(dict(rec_base, geom=LineString(pts)))
 
@@ -162,12 +182,26 @@ class OSMSource:
                 seen_way_ids["rail"].add(wid)
                 self.rails.append(dict(rec_base, railway_type=rw, geom=LineString(pts)))
 
+            # Closed surface transit platform polygons (`public_transport=platform`, `railway=platform`, `highway=platform`)
+            is_plat_tag = (
+                tags.get("public_transport") == "platform"
+                or tags.get("railway") == "platform"
+                or tags.get("highway") == "platform"
+            )
+            if is_plat_tag and not is_underground and len(pts) >= 4 and pts[0] == pts[-1] and wid not in seen_way_ids["plat_poly"]:
+                p_poly = Polygon(pts)
+                if not p_poly.is_valid:
+                    p_poly = p_poly.buffer(0)
+                if not p_poly.is_empty and p_poly.area >= 3.0:
+                    seen_way_ids["plat_poly"].add(wid)
+                    self.platform_polys.append(dict(rec_base, geom=p_poly))
+
             # Also capture OSM public_transport=platform ways (linear/area platforms) for ZTM stop clustering
             if (
                 tags.get("public_transport") == "platform"
                 or tags.get("highway") == "bus_stop"
                 or tags.get("railway") == "tram_stop"
-            ) and wid not in seen_stop_ids:
+            ) and not is_underground and wid not in seen_stop_ids:
                 seen_stop_ids.add(wid)
                 cg = (Polygon(pts) if len(pts) >= 4 and pts[0] == pts[-1] else LineString(pts)).centroid
                 self.stops.append({

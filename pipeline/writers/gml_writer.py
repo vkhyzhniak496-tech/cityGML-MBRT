@@ -356,7 +356,38 @@ def write_citygml3(bdot, dem, relief, buildings, transport, vegetation, water, f
             _write_poly(f, f"{wid}_P", ext3, None, "")
             f.write(f'</gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface><wtr:class>{xml_esc(wb["kind"])}</wtr:class></wtr:WaterBody></core:cityObjectMember>\n')
 
-        # 9. frn:CityFurniture (Oriented LoD2 Bus/Tram Shelters + 5 active Metro M1 stations)
+        # 9. frn:CityFurniture (Extruded 0.30m OSM Platforms + Seated LoD2 Shelters + 5 active Metro M1)
+        for pl in furniture.get("platforms", []):
+            pid = pl["id"]
+            ext, ez0, ez1 = pl["ext"], pl["ext_z0"], pl["ext_z1"]
+            m_p = len(ext)
+            if m_p < 3:
+                continue
+            f.write(f'  <core:cityObjectMember><frn:CityFurniture gml:id="{pid}">\n')
+            f.write(f"    <gml:name>{xml_esc(pl['name'])}</gml:name>\n")
+            f.write(f"    <core:creationDate>{CREATION_DATE}</core:creationDate>\n")
+            _write_gen(f, {
+                "osm_id": pl["osm_id"], "platform_mode": pl["mode"], "ref": pl["ref"],
+                "surface": pl["surface"], "tactile_paving": pl["tactile_paving"],
+                "lit": pl["lit"], "height_m": 0.30, "area_m2": pl["area"],
+            }, "    ")
+            top_ring = [(ext[i][0], ext[i][1], ez1[i]) for i in range(m_p)]
+            f.write(f'    <core:lod2MultiSurface><gml:MultiSurface gml:id="{pid}_MS" srsName="{SRS_NAME}" srsDimension="3">\n')
+            f.write("      <gml:surfaceMember>")
+            _write_poly(f, f"{pid}_TOP", top_ring, None, "")
+            f.write("</gml:surfaceMember>\n")
+            for wi in range(m_p):
+                ni = (wi + 1) % m_p
+                e0_, n0_ = ext[wi]
+                e1_, n1_ = ext[ni]
+                f.write("      <gml:surfaceMember>")
+                _write_poly(f, f"{pid}_W{wi}", [(e0_, n0_, ez0[wi]), (e1_, n1_, ez0[ni]), (e1_, n1_, ez1[ni]), (e0_, n0_, ez1[wi])], None, "")
+                f.write("</gml:surfaceMember>\n")
+            f.write("    </gml:MultiSurface></core:lod2MultiSurface>\n")
+            f.write("    <frn:class>transitPlatform</frn:class>\n")
+            f.write(f"    <frn:function>{xml_esc(pl['mode'])}Platform</frn:function>\n")
+            f.write("  </frn:CityFurniture></core:cityObjectMember>\n")
+
         for st in furniture["stops"]:
             sid = st["id"]
             f.write(f'  <core:cityObjectMember><frn:CityFurniture gml:id="{sid}">\n')
@@ -368,20 +399,25 @@ def write_citygml3(bdot, dem, relief, buildings, transport, vegetation, water, f
                 "shelter": st["shelter"], "bench": st.get("bench", ""),
                 "bin": st.get("bin", ""), "tactile_paving": st.get("tactile_paving", ""),
                 "lit": st.get("lit", ""), "azimuth_deg": st["az_deg"],
-                "aligned_to": st["corridor"], "osm_master": True,
+                "aligned_to": st["corridor"], "platform_id": st.get("platform_id", ""),
+                "osm_master": True,
             }, "    ")
-            f.write(f'    <core:lod0Point><gml:Point gml:id="{sid}_PT" srsName="{SRS_NAME}" srsDimension="3"><gml:pos>{st["e"]:.1f} {st["n"]:.1f} {st["z"]:.1f}</gml:pos></gml:Point></core:lod0Point>\n')
-            # LoD2 MultiSurface: boarding platform (+0.15 m) + shelter canopy (+2.55 m) oriented by corridor azimuth
-            plat_rect = _oriented_rect_3d(st["e"], st["n"], st["z"] + Z_OFF_PLATFORM, 3.25, 1.1, st["rot_y"])
-            f.write(f'    <core:lod2MultiSurface><gml:MultiSurface gml:id="{sid}_MS" srsName="{SRS_NAME}" srsDimension="3"><gml:surfaceMember>')
-            _write_poly(f, f"{sid}_PLAT", plat_rect, None, "")
-            f.write("</gml:surfaceMember>")
-            if st["has_shelter"]:
-                roof_rect = _oriented_rect_3d(st["e"], st["n"], st["z"] + 2.55, 1.9, 0.78, st["rot_y"])
-                f.write("<gml:surfaceMember>")
-                _write_poly(f, f"{sid}_ROOF", roof_rect, None, "")
-                f.write("</gml:surfaceMember>")
-            f.write("</gml:MultiSurface></core:lod2MultiSurface>\n")
+            f.write(f'    <core:lod0Point><gml:Point gml:id="{sid}_PT" srsName="{SRS_NAME}" srsDimension="3"><gml:pos>{st["e"]:.1f} {st["n"]:.1f} {st["z"]:.2f}</gml:pos></gml:Point></core:lod0Point>\n')
+            # LoD2 MultiSurface: synthetic pad only when NOT seated on an extruded OSM platform polygon
+            has_pad = st.get("has_synthetic_pad", 1) == 1
+            if has_pad or st["has_shelter"]:
+                f.write(f'    <core:lod2MultiSurface><gml:MultiSurface gml:id="{sid}_MS" srsName="{SRS_NAME}" srsDimension="3">')
+                if has_pad:
+                    plat_rect = _oriented_rect_3d(st["e"], st["n"], st["z"] + Z_OFF_PLATFORM, 3.25, 1.1, st["rot_y"])
+                    f.write("<gml:surfaceMember>")
+                    _write_poly(f, f"{sid}_PLAT", plat_rect, None, "")
+                    f.write("</gml:surfaceMember>")
+                if st["has_shelter"]:
+                    roof_rect = _oriented_rect_3d(st["e"], st["n"], st["z"] + (2.55 if has_pad else 2.40), 1.9, 0.78, st["rot_y"])
+                    f.write("<gml:surfaceMember>")
+                    _write_poly(f, f"{sid}_ROOF", roof_rect, None, "")
+                    f.write("</gml:surfaceMember>")
+                f.write("</gml:MultiSurface></core:lod2MultiSurface>\n")
             f.write(f"    <frn:class>{'busShelter' if st['has_shelter'] else 'transitStopPole'}</frn:class>\n")
             f.write(f"    <frn:function>{xml_esc(st['kind'])}</frn:function>\n")
             f.write("  </frn:CityFurniture></core:cityObjectMember>\n")

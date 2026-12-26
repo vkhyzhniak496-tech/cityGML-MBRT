@@ -435,18 +435,18 @@ const ROAD_PALETTE = [
 ];
 
 const LAYER_STATE = {
-  terrain: true, border: true, plantcover: true, ptkm: true, medians: true,
+  terrain: false, border: true, plantcover: true, ptkm: true, medians: true,
   paths: true, intersections: true, roads: true, bus_lanes: true, trams: true,
   buildings: true, trees: true, water: true, stops: true,
 };
 
 const LAYER_DEFS = [
-  { key: 'terrain',       label: 'Teren NMT (bez orto)',      mod: 'dem:TINRelief',              z: '+0.00m',  color: '#64748b' },
+  { key: 'terrain',       label: 'Teren NMT (domyślnie wył.)', mod: 'dem:TINRelief',             z: '+0.00m',  color: '#64748b' },
   { key: 'border',        label: 'Granica OT_ADMS_A Mokotów', mod: 'OT_ADMS_A',                  z: 'ADMS',    color: '#38bdf8' },
   { key: 'plantcover',    label: 'Pokrycie roślinne (PTLZ/TR)',mod: 'veg:PlantCover',            z: '+0.015m', color: '#15803d' },
   { key: 'ptkm',          label: 'Tereny kom. (OT_PTKM_A)',   mod: 'tran:Square',                z: '+0.03m',  color: '#94a3b8' },
   { key: 'medians',       label: 'Pasy zieleni / wyspy',      mod: 'tran:AuxTrafficArea',        z: '+0.036m', color: '#4ade80' },
-  { key: 'paths',         label: 'Drogi rowerowe & piesze',   mod: 'OT_SKRP_L + cycleway',       z: '+0.045m', color: '#ea580c' },
+  { key: 'paths',         label: 'Ciągi piesze/row. (100% OSM)',mod: 'OSM footway/cycleway',     z: '+0.045m', color: '#ea580c' },
   { key: 'intersections', label: 'Tarcze skrzyżowań (union)', mod: 'tran:Intersection',          z: '+0.058m', color: '#38bdf8' },
   { key: 'roads',         label: 'Jezdnie i pasy (SKJZ+LRS)', mod: 'tran:Road (lane)',           z: '+0.06m',  color: '#475569' },
   { key: 'bus_lanes',     label: 'Buspasy (3,25 m czerwone)', mod: 'tran:TrafficSpace (busLane)',z: '+0.062m', color: '#dc2626' },
@@ -454,7 +454,7 @@ const LAYER_DEFS = [
   { key: 'buildings',     label: 'Budynki 3D (OT_BUBD_A)',    mod: 'bldg:Building',              z: 'NMPT',    color: '#eab308' },
   { key: 'trees',         label: 'Drzewa i pomniki (OIPR_P)', mod: 'veg:SolitaryVegetation',     z: 'NMT',     color: '#22c55e' },
   { key: 'water',         label: 'Wody (Wisła, Czerniak.)',   mod: 'wtr:WaterBody',              z: 'NMT',     color: '#0284c7' },
-  { key: 'stops',         label: 'Wiaty LoD2 + Metro M1',     mod: 'frn:CityFurniture',          z: '+0.15m',  color: '#facc15' },
+  { key: 'stops',         label: 'Perony OSM + Wiaty + M1',   mod: 'frn:CityFurniture (+0.30m)', z: '+0.39m',  color: '#facc15' },
 ];
 
 const legB = document.getElementById('legend-bldg');
@@ -630,6 +630,11 @@ const SHARED_MAT = {
   }),
   bldgWall: new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 1.0, side: THREE.DoubleSide }),
   bldgRoof: new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 1.0, side: THREE.DoubleSide }),
+  platTop: new THREE.MeshLambertMaterial({
+    color: 0xdbe4ee, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -3.2, polygonOffsetUnits: -3.2,
+  }),
+  platWall: new THREE.MeshLambertMaterial({ color: 0x64748b, side: THREE.DoubleSide }),
   water: new THREE.MeshLambertMaterial({
     color: 0x0284c7, transparent: true, opacity: 0.88, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -1.5,
@@ -647,6 +652,7 @@ const baseGroups = {
   rtreeBoxes: new THREE.Group(),
   tilesRoot: new THREE.Group(),
 };
+baseGroups.terrain.visible = false;
 baseGroups.rtreeBoxes.visible = false;
 for (const g of Object.values(baseGroups)) worldRoot.add(g);
 
@@ -654,6 +660,7 @@ let INDEX = null;
 let BUILD_V = '';
 let heightfield = null;
 let treeInstArr = null;
+let platTopMesh = null, platTopIds = null;
 let terrainMesh = null, terrainMatClay, terrainMatHypso, terrainMatLight, terrainMatWire;
 let ovWallMesh = null, ovRoofMesh = null, ovRoadMesh = null, ovBusMesh = null, ovTramGroup = null;
 let ovWallCat, ovWallH, ovRoofCat, ovRoofH, ovRoadCC;
@@ -964,49 +971,61 @@ function buildInstancedTrees(treeInst) {
 
 function buildInstancedTransitFurniture(stops, metro) {
   const dummy = new THREE.Object3D();
+  const padStops = stops.filter(s => s.has_synthetic_pad !== 0);
   const shelterStops = stops.filter(s => s.has_shelter === 1);
 
-  if (stops.length > 0) {
-    // 1. Boarding platform (+0.15 m above NMT), aligned to nearest road/track azimuth
+  if (padStops.length > 0) {
+    // 1. Synthetic sidewalk pad (+0.15 m) ONLY for stops without a real OSM extruded platform polygon!
     const platGeo = new THREE.BoxGeometry(6.5, 0.15, 2.2);
     platGeo.translate(0, 0.075, 0);
-    const platMesh = new THREE.InstancedMesh(platGeo, new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }), stops.length);
-    // 2. Warsaw yellow-red timetable totem pole at platform front
-    const totemGeo = mergeBoxes([
-      [0.14, 2.65, 0.14, 2.65, 1.48, 0.55],
-      [0.60, 0.85, 0.18, 2.65, 2.35, 0.55],
-    ]);
-    const totemMesh = new THREE.InstancedMesh(totemGeo, new THREE.MeshLambertMaterial({ color: 0xfacc15 }), stops.length);
-
-    stops.forEach((st, i) => {
+    const platMesh = new THREE.InstancedMesh(platGeo, new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }), padStops.length);
+    padStops.forEach((st, i) => {
       dummy.position.set(st.pos[0], st.pos[1], st.pos[2]);
       dummy.rotation.set(0, st.rot_y || 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       platMesh.setMatrixAt(i, dummy.matrix);
-      totemMesh.setMatrixAt(i, dummy.matrix);
     });
     platMesh.instanceMatrix.needsUpdate = true;
+    baseGroups.stops.add(platMesh);
+  }
+
+  if (stops.length > 0) {
+    // 2. Warsaw yellow-red timetable totem pole (seated at y+0.15 on synthetic pad OR y+0.0 on OSM platform deck!)
+    const totemGeo = mergeBoxes([
+      [0.14, 2.65, 0.14, 2.65, 1.33, 0.55],
+      [0.60, 0.85, 0.18, 2.65, 2.20, 0.55],
+    ]);
+    const totemMesh = new THREE.InstancedMesh(totemGeo, new THREE.MeshLambertMaterial({ color: 0xfacc15 }), stops.length);
+
+    stops.forEach((st, i) => {
+      const yBase = st.pos[1] + (st.has_synthetic_pad !== 0 ? 0.15 : 0.0);
+      dummy.position.set(st.pos[0], yBase, st.pos[2]);
+      dummy.rotation.set(0, st.rot_y || 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      totemMesh.setMatrixAt(i, dummy.matrix);
+    });
     totemMesh.instanceMatrix.needsUpdate = true;
-    baseGroups.stops.add(platMesh, totemMesh);
+    baseGroups.stops.add(totemMesh);
   }
 
   if (shelterStops.length > 0) {
-    // 3. Steel shelter canopy + 4 vertical posts
+    // 3. Steel shelter canopy + 4 vertical posts (local y=0 rests flush on platform deck!)
     const steelGeo = mergeBoxes([
-      [3.90, 0.12, 1.65, 0.0, 2.55, -0.05],   // Canopy roof
-      [0.10, 2.40, 0.10, -1.82, 1.35, -0.78], // Rear-left post
-      [0.10, 2.40, 0.10,  1.82, 1.35, -0.78], // Rear-right post
-      [0.10, 2.40, 0.10, -1.82, 1.35,  0.65], // Front-left side post
-      [0.10, 2.40, 0.10,  1.82, 1.35,  0.65], // Front-right side post
+      [3.90, 0.12, 1.65, 0.0, 2.40, -0.05],
+      [0.10, 2.40, 0.10, -1.82, 1.20, -0.78],
+      [0.10, 2.40, 0.10,  1.82, 1.20, -0.78],
+      [0.10, 2.40, 0.10, -1.82, 1.20,  0.65],
+      [0.10, 2.40, 0.10,  1.82, 1.20,  0.65],
     ]);
     const steelMesh = new THREE.InstancedMesh(steelGeo, new THREE.MeshLambertMaterial({ color: 0x334155 }), shelterStops.length);
 
     // 4. Translucent glass back + side windbreak walls
     const glassGeo = mergeBoxes([
-      [3.56, 2.22, 0.05,  0.0,  1.32, -0.78], // Back glass panel
-      [0.05, 2.22, 1.36, -1.82, 1.32, -0.06], // Left glass windbreak
-      [0.05, 2.22, 1.36,  1.82, 1.32, -0.06], // Right glass windbreak
+      [3.56, 2.22, 0.05,  0.0,  1.17, -0.78],
+      [0.05, 2.22, 1.36, -1.82, 1.17, -0.06],
+      [0.05, 2.22, 1.36,  1.82, 1.17, -0.06],
     ]);
     const glassMesh = new THREE.InstancedMesh(
       glassGeo,
@@ -1016,14 +1035,15 @@ function buildInstancedTransitFurniture(stops, metro) {
 
     // 5. Wooden bench inside shelter
     const benchGeo = mergeBoxes([
-      [2.45, 0.10, 0.46, 0.0, 0.62, -0.46],
-      [0.10, 0.46, 0.40, -0.95, 0.38, -0.46],
-      [0.10, 0.46, 0.40,  0.95, 0.38, -0.46],
+      [2.45, 0.10, 0.46, 0.0, 0.47, -0.46],
+      [0.10, 0.46, 0.40, -0.95, 0.23, -0.46],
+      [0.10, 0.46, 0.40,  0.95, 0.23, -0.46],
     ]);
     const benchMesh = new THREE.InstancedMesh(benchGeo, new THREE.MeshLambertMaterial({ color: 0xb45309 }), shelterStops.length);
 
     shelterStops.forEach((st, i) => {
-      dummy.position.set(st.pos[0], st.pos[1], st.pos[2]);
+      const yBase = st.pos[1] + (st.has_synthetic_pad !== 0 ? 0.15 : 0.0);
+      dummy.position.set(st.pos[0], yBase, st.pos[2]);
       dummy.rotation.set(0, st.rot_y || 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -1248,6 +1268,9 @@ function pickViaRTree(clientX, clientY) {
   };
 
   if (LAYER_STATE.stops) {
+    if (platTopMesh && platTopIds && INDEX.platforms) {
+      testMeshExact(platTopMesh, platTopIds, 'platform', INDEX.platforms);
+    }
     for (const mt of INDEX.metro) {
       const t = rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, mt.pos[0]-22, mt.pos[2]-22, mt.pos[0]+22, mt.pos[2]+22, mt.pos[1], mt.pos[1]+62);
       if (t >= 0) hits.push({ dist: toWorldDist(t), kind: 'metro', data: mt });
@@ -1353,7 +1376,7 @@ function showDistrictSummary() {
       'Drogi rowerowe / pasy zieleni': `${c.cycleways.toLocaleString('pl-PL')} DDR / ${c.green_medians} wysp PTKM∩PTTR`,
       'Zieleń wysoka (OT_OIPR_P)': `${c.trees_total.toLocaleString('pl-PL')} drzew (${c.trees_monuments} pomników przyrody, ${c.trees_coniferous} iglastych)`,
       'Pokrycie roślinne (PlantCover)': `${c.plant_covers} poligonów (PTLZ/PTTR/PTUT/KUSK)`,
-      'Przystanki ZTM (OSM Master)': `${c.transit_stops} (${c.tram_stops ?? 0} tram., ${c.bus_stops ?? 0} aut., ${c.stops_with_ref ?? 0} z nr słupka, ${c.stops_with_shelter} z wiatą) + ${c.metro_stations} M1`,
+      'Przystanki ZTM (OSM Master)': `${c.transit_stops} (${c.stops_on_osm_platform ?? 0} na peronach OSM, ${c.osm_platforms ?? 0} brył peronów +0.30m) + ${c.metro_stations} M1`,
       'Odrzucone obiekty planowane': `${c.osm_planned_rejected} (proposed/construction — 0 fikcyjnego metra)`,
       'CityGML 3.0 (.gml.gz)': `${m.gml_gz_mb} MB (0 błędów XSD)`,
     },
@@ -1476,7 +1499,17 @@ async function init() {
   // Instanced BDOT10k Trees & Natural Monuments (4 draw calls for 5,201 trees!)
   if (treeInstArr && treeInstArr.length > 0) buildInstancedTrees(treeInstArr);
 
-  // Instanced LoD2 Azimuth-Oriented Transit Shelters + 5 Active Metro M1 (6 draw calls total!)
+  // Extruded 0.30m real OSM transit platform polygons (2 draw calls total: top deck + curb walls!)
+  if (toc.plat_top_pos && toc.plat_top_pos.count > 0) {
+    platTopMesh = makeTriMesh(sliceTyped(ovBuf, toc.plat_top_pos), SHARED_MAT.platTop, 6);
+    platTopIds = sliceTyped(ovBuf, toc.plat_top_ids);
+    baseGroups.stops.add(platTopMesh);
+  }
+  if (toc.plat_wall_pos && toc.plat_wall_pos.count > 0) {
+    baseGroups.stops.add(makeTriMesh(sliceTyped(ovBuf, toc.plat_wall_pos), SHARED_MAT.platWall, 6));
+  }
+
+  // Instanced LoD2 Azimuth-Oriented Transit Shelters (seated on OSM platforms) + 5 Active Metro M1
   buildInstancedTransitFurniture(INDEX.stops, INDEX.metro);
 
   // R-Tree Leaf MBR Wireframes
@@ -1637,6 +1670,22 @@ renderer.domElement.addEventListener('pointerup', (e) => {
       },
       xml: `<tran:TrafficSpace gml:id="${tr[0]}_TS">\n  <tran:function>${tr[2]}Track</tran:function>\n  <tran:granularity>lane</tran:granularity>\n</tran:TrafficSpace>`
     }, true);
+  } else if (hit.kind === 'platform') {
+    const pl = hit.data;
+    showInspector({
+      id: pl[0], module: 'frn:CityFurniture (Peron OSM — ekstrudowany +0,30 m)', name: pl[1],
+      attrs: {
+        'Typ peronu': pl[2], 'Nr / ref': pl[3] || '—',
+        'Nawierzchnia (OSM)': pl[4] || 'paving_stones',
+        'Płyty dotykowe (tactile_paving)': pl[5] || '—',
+        'Oświetlenie (lit)': pl[6] || '—',
+        'Powierzchnia peronu': `${pl[7]} m²`,
+        'Rzędna podstawy / korony': `${pl[8]} / ${pl[9]} m n.p.m. (wys. 0,30 m)`,
+        'OSM ID': pl[12] || '—',
+        'EPSG:2180': `E ${pl[10]}, N ${pl[11]}`,
+      },
+      xml: `<frn:CityFurniture gml:id="${pl[0]}">\n  <gml:name>${pl[1]}</gml:name>\n  <frn:class>transitPlatform</frn:class>\n  <frn:function>${pl[2]}Platform</frn:function>\n</frn:CityFurniture>`
+    }, true);
   } else if (hit.kind === 'stop') {
     const st = hit.data;
     showInspector({
@@ -1652,7 +1701,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
         'Oświetlenie (lit)': st.lit || '—',
         'Skupione obiekty OSM (≤8 m)': st.clustered_osm_count || 1,
         'Azymut (frontem do toru/pasa)': `${st.az_deg}° (równolegle do ${st.corridor})`,
-        'Peron / zadaszenie': 'Podest +0.15 m | Wiata szklano-stalowa + ławka + słupek',
+        'Peron / posadowienie': st.has_synthetic_pad === 0 ? `Na poligonie peronu OSM (${st.platform_id}, +0,39 m)` : 'Podest przystankowy (+0,15 m)',
         'Rzędna NMT': `${st.z} m n.p.m.`,
         'EPSG:2180': `E ${st.e}, N ${st.n}`,
       },

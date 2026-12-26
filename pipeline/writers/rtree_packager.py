@@ -295,6 +295,9 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
     ov_pk.add("ov_road_cc", r_cc[art_mask].astype(np.uint8))
     ov_pk.add("ov_bus_pos", transport["bus_pos"])
     ov_pk.add("ov_tram_pos", transport["tram_pos"])
+    ov_pk.add("plat_top_pos", furniture["plat_top_pos"])
+    ov_pk.add("plat_top_ids", furniture["plat_top_ids"].astype(np.uint16))
+    ov_pk.add("plat_wall_pos", furniture["plat_wall_pos"])
     ov_pk.add("ov_wall_pos", b_wall_tris[tw_m].reshape(-1, 3))
     ov_pk.add("ov_wall_cat", np.array([buildings["records"][i]["cat_i"] for i in b_wall_ids[tw_m]], dtype=np.uint8))
     ov_pk.add("ov_wall_h", np.array([buildings["records"][i]["h"] for i in b_wall_ids[tw_m]], dtype=np.float32))
@@ -345,6 +348,9 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
         "trees_coniferous": vegetation["stats"]["trees_coniferous"],
         "waterbodies": len(water["records"]),
         "transit_stops": furniture["stats"]["transit_stops"],
+        "osm_platforms": furniture["stats"]["osm_platforms"],
+        "osm_tram_platforms": furniture["stats"]["osm_tram_platforms"],
+        "stops_on_osm_platform": furniture["stats"]["stops_on_osm_platform"],
         "tram_stops": furniture["stats"]["tram_stops"],
         "bus_stops": furniture["stats"]["bus_stops"],
         "stops_with_shelter": furniture["stats"]["stops_with_shelter"],
@@ -392,6 +398,10 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
         "tiles": tile_entries,
         "osiedla": osiedla_cams,
         "water": w_compact,
+        "platforms": [
+            [p["id"], p["name"], p["mode"], p["ref"], p["surface"], p["tactile_paving"], p["lit"], p["area"], p["z0"], p["z1"], p["e"], p["n"], p["osm_id"]]
+            for p in furniture.get("platforms", [])
+        ],
         "stops": furniture["stops"],
         "metro": furniture["metro"],
         "trees_meta": [
