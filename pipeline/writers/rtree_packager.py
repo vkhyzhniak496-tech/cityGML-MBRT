@@ -173,10 +173,21 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
         for b in buildings["records"]
     ]
     r_compact = [
-        [r["id"], r["name"], r["klasa"], r["cc"], r["w"], r["mat"], r["lanes"], r["bus"], r["oneway"], r["spd"], r["bver"], r["oid"], r["ots"], r["onew"], r["oapp"], r["tr"], r["turn"]]
+        [
+            r["id"], r["name"], r["klasa"], r["cc"], r["w"], r["mat"], r["lanes"], r["bus"],
+            r["oneway"], r["spd"], r["bver"], r["oid"], r["ots"], r["onew"], r["oapp"], r["tr"], r["turn"],
+            r.get("ov_id", ""), r.get("ov_lrs", ""), r.get("ov_spd", ""),
+            r.get("ov_surf", ""), r.get("ov_acc", ""), r.get("ov_cls", ""), r.get("ov_usage", ""),
+        ]
         for r in transport["road_meta"]
     ]
-    i_compact = [[i["id"], i["name"], i["deg"], i["ce"], i["cn"]] for i in transport["inter_meta"]]
+    i_compact = [
+        [
+            i["id"], i["name"], i["deg"], i["ce"], i["cn"],
+            i.get("ov_id", ""), i.get("ov_dist", -1), i.get("ov_prohib", 0), i.get("ov_rel", ""),
+        ]
+        for i in transport["inter_meta"]
+    ]
     tr_compact = [[t["id"], t["name"], t["rw_type"], t["src"], t["osm_id"], t["ver"]] for t in transport["track_records"]]
     w_compact = [[w["id"], w["name"], w["kind"], w["zw"]] for w in water["records"]]
 
@@ -300,6 +311,12 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
         "green_medians": transport["stats"]["green_medians"],
         "bus_lane_segments": transport["stats"]["bus_lane_segments"],
         "osm_enriched_roads": transport["stats"]["osm_enriched_roads"],
+        "overture_release": transport["stats"]["overture_release"],
+        "overture_matched_roads": transport["stats"]["overture_matched_roads"],
+        "overture_lrs_splits": transport["stats"]["overture_lrs_splits"],
+        "overture_enriched_paths": transport["stats"]["overture_enriched_paths"],
+        "overture_matched_connectors": transport["stats"]["overture_matched_connectors"],
+        "overture_prohibited_turn_nodes": transport["stats"]["overture_prohibited_turn_nodes"],
         "plant_covers": vegetation["stats"]["plant_covers"],
         "trees_total": vegetation["stats"]["trees_total"],
         "trees_monuments": vegetation["stats"]["trees_monuments"],

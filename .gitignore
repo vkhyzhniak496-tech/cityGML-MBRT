@@ -9,6 +9,7 @@ data/external/*.json
 data/external/*.jpg
 data/external/*.xml
 data/external/*.txt
+data/cache/*.parquet
 output/warszawa_mokotow_citygml3.gml
 viewer/mokotow_mesh.bin
 viewer/mokotow_meta.json

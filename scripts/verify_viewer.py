@@ -24,6 +24,8 @@ assert c["lane_traffic_spaces"] > 8000, f"Expected lane-level TrafficSpaces, got
 assert c["individual_tracks"] > 300, f"Expected individual active OSM tracks, got {c['individual_tracks']}"
 assert c["independent_osm_tracks"] > 0, f"Expected independent OSM tracks >20m from BDOT10k (e.g. Rakowiecka), got {c['independent_osm_tracks']}"
 assert c["carved_road_lanes"] > 0, f"Expected carved road lanes (3.2m track difference), got {c['carved_road_lanes']}"
+assert c["overture_matched_roads"] > 1000, f"Expected Overture matched roads, got {c['overture_matched_roads']}"
+assert c["overture_matched_connectors"] > 500, f"Expected Overture matched connectors (<=5m), got {c['overture_matched_connectors']}"
 assert c["green_medians"] > 100, f"Expected PTKM∩PTTR green medians, got {c['green_medians']}"
 assert c["plant_covers"] > 500, f"Expected BDOT10k PlantCover polygons, got {c['plant_covers']}"
 assert c["trees_total"] > 5000 and c["trees_monuments"] >= 60 and c["trees_coniferous"] > 500
@@ -83,6 +85,7 @@ for needle in (
     assert needle in html, f"Missing expected symbol in viewer/index.html: {needle}"
 assert "ortho_mokotow_full.jpg" not in html, "Orthophoto texture should be removed from viewer/index.html"
 assert "rail_tri_pos" in html and "BUILD_V" in html, "Expected cache-busted rail_tri_pos in viewer/index.html"
+assert "overture_id" in html and "overture_lrs_between" in html and "permitted_relations" in html, "Expected Overture attributes in viewer/index.html"
 
 match = re.search(r'<script type="module">([\s\S]*?)</script>', html)
 assert match

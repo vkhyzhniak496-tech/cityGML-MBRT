@@ -60,6 +60,46 @@ def wgs84_to_2180(lat, lon):
     return E, No
 
 
+def epsg2180_to_wgs84(E, No):
+    """Exact inverse Transverse Mercator projection from EPSG:2180 (PUWG 1992) to WGS84 (lat, lon)."""
+    a = 6378137.0
+    f = 1.0 / 298.257222101
+    e2 = 2 * f - f * f
+    e1 = (1.0 - math.sqrt(1.0 - e2)) / (1.0 + math.sqrt(1.0 - e2))
+    ep2 = e2 / (1.0 - e2)
+    k0 = 0.9993
+    x = E - 500000.0
+    y = No + 5300000.0
+    M = y / k0
+    mu = M / (a * (1.0 - e2 / 4.0 - 3.0 * e2**2 / 64.0 - 5.0 * e2**3 / 256.0))
+    phi1 = (
+        mu
+        + (3.0 * e1 / 2.0 - 27.0 * e1**3 / 32.0) * math.sin(2.0 * mu)
+        + (21.0 * e1**2 / 16.0 - 55.0 * e1**4 / 32.0) * math.sin(4.0 * mu)
+        + (151.0 * e1**3 / 96.0) * math.sin(6.0 * mu)
+        + (1097.0 * e1**4 / 512.0) * math.sin(8.0 * mu)
+    )
+    sin_p = math.sin(phi1)
+    cos_p = math.cos(phi1)
+    tan_p = math.tan(phi1)
+    C1 = ep2 * cos_p * cos_p
+    T1 = tan_p * tan_p
+    N1 = a / math.sqrt(1.0 - e2 * sin_p * sin_p)
+    R1 = a * (1.0 - e2) / ((1.0 - e2 * sin_p * sin_p) ** 1.5)
+    D = x / (N1 * k0)
+    lat = phi1 - (N1 * tan_p / R1) * (
+        D**2 / 2.0
+        - (5.0 + 3.0 * T1 + 10.0 * C1 - 4.0 * C1**2 - 9.0 * ep2) * D**4 / 24.0
+        + (61.0 + 90.0 * T1 + 298.0 * C1 + 45.0 * T1**2 - 252.0 * ep2 - 3.0 * C1**2) * D**6 / 720.0
+    )
+    lon = math.radians(19.0) + (
+        D
+        - (1.0 + 2.0 * T1 + C1) * D**3 / 6.0
+        + (5.0 - 2.0 * C1 + 28.0 * T1 - 3.0 * C1**2 + 8.0 * ep2 + 24.0 * T1**2) * D**5 / 120.0
+    ) / cos_p
+    return math.degrees(lat), math.degrees(lon)
+
+
 def parse_poslist(text):
     nums = [float(x) for x in text.split()]
     return [(nums[i], nums[i + 1]) for i in range(0, len(nums) - 1, 2)]

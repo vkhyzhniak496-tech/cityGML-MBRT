@@ -1,10 +1,10 @@
-# Warszawa Mokotów — Model 3D OGC CityGML 3.0 (BDOT10k + GUGiK + OSM)
+# Warszawa Mokotów — Model 3D OGC CityGML 3.0 (BDOT10k + Overture Maps + GUGiK + OSM)
 
 Interaktywna wizualizacja 3D oraz pełny model **OGC CityGML 3.0** dla dzielnicy **Mokotów** w Warszawie w dokładnych granicach administracyjnych `OT_ADMS_A` (`35,39 km²`, `16` osiedli, `EPSG:2180` + `PL-EVRF2007-NH`), zoptymalizowana pod **0% CPU w spoczynku (STR R-Tree)**, urządzenia mobilne i hosting statyczny **GitHub Pages**.
 
 - **Wizualizacja 3D (GitHub Pages):** https://vkhyzhniak496-tech.github.io/cityGML-MBRT/
-- **Plik CityGML 3.0 (`.gml.gz`, `13,60 MB`):** `viewer/data/warszawa_mokotow_citygml3.gml.gz`
-- **Raport walidacji XSD OGC CityGML 3.0:** `output/validation_report.json` (`valid: true`, **0 błędów**, `176 454` elementów sprawdzonych wobec oficjalnych XSD, `384 819` unikalnych `gml:id`, `2 209 319` wierzchołków 3D)
+- **Plik CityGML 3.0 (`.gml.gz`, `14,15 MB`):** `viewer/data/warszawa_mokotow_citygml3.gml.gz`
+- **Raport walidacji XSD OGC CityGML 3.0:** `output/validation_report.json` (`valid: true`, **0 błędów**, `235 073` elementów sprawdzonych wobec oficjalnych XSD, `388 665` unikalnych `gml:id`, `2 212 321` wierzchołków 3D)
 
 ## Modularna architektura potoku (`pipeline/`)
 
@@ -12,12 +12,14 @@ Kod rozdzielono według **źródeł danych** i **warstw tematycznych CityGML 3.0
 - `pipeline/sources/` — niezależne loadery źródeł:
   - `bdot10k.py`: parser `BDOT10k` (`1465_GML.zip`) z przycinaniem `ST_Intersection` do poligonu `OT_ADMS_A` Mokotowa.
   - `gugik_dem.py`: siatka `GUGiK NMT` (`77,2 – 117,4 m n.p.m.`) + 1 m `NMT/NMPT` korytarza.
-  - `osm_source.py`: parser `OSM` ze ścisłym filtrem `is_planned_or_construction()` odrzucającym obiekty `proposed=*` / `construction=*` / `subway=proposed` (odrzucono `18` planowanych obiektów, w tym fikcyjne stacje metra na osi Sobieskiego).
+  - `osm_source.py`: parser `OSM` ze ścisłym filtrem `is_planned_or_construction()` odrzucającym obiekty `proposed=*` / `construction=*` / `disused` / `abandoned` / `razed` (odrzucono `18` planowanych obiektów, w tym fikcyjne stacje metra na osi Sobieskiego).
+  - `overture_source.py`: lokalny loader **Overture Maps (`release 2026-12-16.0`, `theme=transportation`: `type=segment` + `type=connector`)** czytający z GeoParquet cache `data/cache/overture_mokotow_transport.parquet` (pobierany przez DuckDB + `httpfs`/`spatial` w `scripts/fetch_overture_transport.py`), z dopasowaniem kierunkowym `≤ 15°` i topologią węzłów.
 - `pipeline/layers/` — generatory modułów OGC CityGML 3.0:
   - `relief.py` (`dem:TINRelief`): model terenu ze Skarpą Warszawską (`Δ 40,2 m`) i analityczną siatką wysokości.
   - `buildings.py` (`bldg:Building`): `13 406` budynków `OT_BUBD_A` (Master Geometry) + wysokości `NMPT`/kondygnacje.
   - `transportation.py` (`tran:Road`, `tran:Railway`, `tran:Square`, `tran:Intersection`):
-    - **Pasy ruchu (`granularity="lane"`):** `6 167` odcinków `OT_SKJZ_L` (zagęszczonych co `≤ 2,0 m` przed próbkowaniem NMT) podzielonych na `10 854` pasów `tran:TrafficSpace` z geometrycznym wycięciem (`difference`) korytarza `3,2 m` wokół nakładających się torów OSM (`347` wyciętych pasów + `85` węzłów, m.in. ul. Rakowiecka) + `2 198` dróg rowerowych (`OT_SKRP_L` + `cycleway`).
+    - **Pasy ruchu (`granularity="lane"`) + Overture LRS:** `6 167` odcinków `OT_SKJZ_L` (zagęszczonych co `≤ 2,0 m`) dopasowanych w `5 533` przypadkach do Overture Maps (`≤ 15°`) i podzielonych podłużnie według zakresów `between: [start, end]` (`534` podziały LRS → **`6 701` sekcji `tran:Section`** i **`11 682` pasów `tran:TrafficSpace`** z `tran:usage`, `speed_limits`, `road_surface`, `access_restrictions`), z geometrycznym wycięciem (`difference`) korytarza `3,2 m` wokół torów OSM (`351` pasów + `85` węzłów) + `2 420` dróg rowerowych (`6 980` wzbogaconych ciągów `OT_SKRP_L`).
+    - **Węzły topologiczne (`tran:Intersection` + Overture `connector`):** `2 919` przyciętych skrzyżowań powiązanych z `type=connector` (promień `≤ 5 m`), z atrybutami `overture_id` i dozwolonymi relacjami ruchu (`148` węzłów z zakazami skrętu `prohibited_transitions`).
     - **Czynne pojedyncze torowiska (`tran:Railway`):** `367` czynnych torów OSM (`railway=tram|rail` bez `proposed`/`construction`/`disused`/`abandoned`/`razed`) w granicach `OT_ADMS_A` bez przyciągania do `OT_SKTR_L` (`25` nowych/niezależnych nitek `> 20 m` od BDOT10k, w tym ul. Rakowiecka), zagęszczonych co `≤ 2,0 m`, z podsypką `+0,09 m`, podkładami `+0,105 m` i szynami 3D `NMT + 0,12 m` (`polygonOffsetFactor: -4`).
     - **Pasy zieleni / wyspy (`tran:AuxiliaryTrafficArea`):** `249` wysp `OT_PTKM_A ∩ OT_PTTR_A` (`+0,036 m`) oraz `528` terenów `OT_PTKM_A`/`OT_PTPL_A`.
   - `vegetation.py` (`veg:SolitaryVegetationObject`, `veg:PlantCover`):

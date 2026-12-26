@@ -201,6 +201,15 @@ def write_citygml3(bdot, dem, relief, buildings, transport, vegetation, water, f
             for s_i, sec in enumerate(secs, start=1):
                 sid = f"{rid}_S{s_i}"
                 f.write(f'    <tran:section><tran:Section gml:id="{sid}">\n')
+                _write_gen(f, {
+                    "overture_id": sec.get("overture_id", ""),
+                    "overture_lrs_between": sec.get("ov_lrs", ""),
+                    "overture_speed_limit": sec.get("ov_spd", ""),
+                    "overture_surface": sec.get("ov_surf", ""),
+                    "overture_access": sec.get("ov_acc", ""),
+                    "overture_class": sec.get("ov_cls", ""),
+                    "lanes_count": sec.get("lanes_meta", ""),
+                }, "      ")
                 for ln in sec["lanes"]:
                     lid = f"{sid}_L{ln['index']}"
                     if "poly" in ln:
@@ -216,9 +225,13 @@ def write_citygml3(bdot, dem, relief, buildings, transport, vegetation, water, f
                         ring2 = ln["L"] + list(reversed(ln["R"]))
                         ring3 = [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_SKJZ_ROAD, 2)) for e, n in ring2]
                         holes3 = None
-                    f.write(f'      <tran:trafficSpace><tran:TrafficSpace gml:id="{lid}_TS"><core:boundary><tran:TrafficArea gml:id="{lid}_TA"><core:lod2MultiSurface><gml:MultiSurface gml:id="{lid}_MS" srsName="{SRS_NAME}" srsDimension="3"><gml:surfaceMember>')
+                    usage_val = xml_esc(ln.get("usage") or sec.get("ov_usage") or "car")
+                    f.write(f'      <tran:trafficSpace><tran:TrafficSpace gml:id="{lid}_TS">')
+                    if sec.get("maxspeed"):
+                        f.write(f'<core:genericAttribute><gen:StringAttribute><gen:name>speed_limit</gen:name><gen:value>{xml_esc(str(sec["maxspeed"]))}</gen:value></gen:StringAttribute></core:genericAttribute>')
+                    f.write(f'<core:boundary><tran:TrafficArea gml:id="{lid}_TA"><core:lod2MultiSurface><gml:MultiSurface gml:id="{lid}_MS" srsName="{SRS_NAME}" srsDimension="3"><gml:surfaceMember>')
                     _write_poly(f, f"{lid}_P", ring3, holes3, "")
-                    f.write(f'</gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface><tran:function>{ln["func"]}</tran:function><tran:surfaceMaterial>{xml_esc(sec["material"])}</tran:surfaceMaterial></tran:TrafficArea></core:boundary><tran:function>{ln["func"]}</tran:function><tran:granularity>lane</tran:granularity><tran:trafficDirection>{ln["direction"]}</tran:trafficDirection></tran:TrafficSpace></tran:trafficSpace>\n')
+                    f.write(f'</gml:surfaceMember></gml:MultiSurface></core:lod2MultiSurface><tran:function>{ln["func"]}</tran:function><tran:usage>{usage_val}</tran:usage><tran:surfaceMaterial>{xml_esc(sec["material"])}</tran:surfaceMaterial></tran:TrafficArea></core:boundary><tran:function>{ln["func"]}</tran:function><tran:usage>{usage_val}</tran:usage><tran:granularity>lane</tran:granularity><tran:trafficDirection>{ln["direction"]}</tran:trafficDirection></tran:TrafficSpace></tran:trafficSpace>\n')
                 f.write("    </tran:Section></tran:section>\n")
 
             if r_i == 1:
@@ -237,12 +250,22 @@ def write_citygml3(bdot, dem, relief, buildings, transport, vegetation, water, f
                             valid_polys.append((r3, h3))
                     if not valid_polys:
                         continue
-                    f.write(f'    <tran:intersection><tran:Intersection gml:id="{iid}"><gml:name>{xml_esc(isec["name"])}</gml:name><tran:trafficSpace><tran:TrafficSpace gml:id="{iid}_TS"><core:boundary><tran:TrafficArea gml:id="{iid}_TA"><core:lod2MultiSurface><gml:MultiSurface gml:id="{iid}_MS" srsName="{SRS_NAME}" srsDimension="3">')
+                    f.write(f'    <tran:intersection><tran:Intersection gml:id="{iid}"><gml:name>{xml_esc(isec["name"])}</gml:name>')
+                    ov_c = isec.get("ov_conn")
+                    if ov_c:
+                        _write_gen(f, {
+                            "overture_id": ov_c["overture_id"],
+                            "overture_connector_dist_m": ov_c["dist_m"],
+                            "overture_incident_roads": ov_c["incident_count"],
+                            "overture_prohibited_turns": ov_c["prohibited_count"],
+                            "permitted_relations": ov_c["permitted_relations"],
+                        }, "")
+                    f.write(f'<tran:trafficSpace><tran:TrafficSpace gml:id="{iid}_TS"><core:boundary><tran:TrafficArea gml:id="{iid}_TA"><core:lod2MultiSurface><gml:MultiSurface gml:id="{iid}_MS" srsName="{SRS_NAME}" srsDimension="3">')
                     for pi, (r3, h3) in enumerate(valid_polys):
                         f.write("<gml:surfaceMember>")
                         _write_poly(f, f"{iid}_P{pi}", r3, h3, "")
                         f.write("</gml:surfaceMember>")
-                    f.write('</gml:MultiSurface></core:lod2MultiSurface><tran:function>roadIntersection</tran:function></tran:TrafficArea></core:boundary><tran:function>roadIntersection</tran:function></tran:TrafficSpace></tran:trafficSpace><tran:class>intersection</tran:class></tran:Intersection></tran:intersection>\n')
+                    f.write('</gml:MultiSurface></core:lod2MultiSurface><tran:function>roadIntersection</tran:function></tran:TrafficArea></core:boundary><tran:function>roadIntersection</tran:function><tran:granularity>way</tran:granularity></tran:TrafficSpace></tran:trafficSpace><tran:class>intersection</tran:class></tran:Intersection></tran:intersection>\n')
             f.write("  </tran:Road></core:cityObjectMember>\n")
 
         # 4. tran:Railway — independent active OSM tracks in OT_ADMS_A (densified <= 2.0 m)

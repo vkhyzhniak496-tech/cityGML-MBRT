@@ -17,21 +17,25 @@ from pipeline.layers.water import build_water_layer
 from pipeline.sources.bdot10k import BDOT10kSource
 from pipeline.sources.gugik_dem import GUGiKDEMSource
 from pipeline.sources.osm_source import OSMSource
+from pipeline.sources.overture_source import OvertureSource
 from pipeline.writers.gml_writer import write_citygml3
 from pipeline.writers.rtree_packager import package_rtree_viewer
 
 
 def main():
     t0 = time.time()
-    log("=== 1. Initializing Data Sources (BDOT10k, GUGiK DEM, OpenStreetMap) ===")
+    log("=== 1. Initializing Data Sources (BDOT10k, GUGiK DEM, OpenStreetMap, Overture Maps) ===")
     bdot = BDOT10kSource()
     dem = GUGiKDEMSource()
     osm = OSMSource()
+    overture = OvertureSource()
     log(
         f"   BDOT10k: Mokotów ({bdot.mokotow_meta['area_km2']} km^2, {len(bdot.osiedla)} osiedla) | "
         f"OSM: {len(osm.roads)} roads, {len(osm.rails)} rail tracks, {len(osm.cycleways)} cycleways, "
         f"{len(osm.stops)} stops, {len(osm.metro_stations)} active Metro M1 "
-        f"(rejected {osm.rejected_planned_count} proposed/construction features!)"
+        f"(rejected {osm.rejected_planned_count} proposed/construction features!) | "
+        f"Overture ({overture.release}): {len(overture.road_segments)} roads, "
+        f"{len(overture.path_segments)} paths, {len(overture.connectors)} connectors"
     )
 
     log("=== 2. Building dem:ReliefFeature (NMT + Escarpment) ===")
@@ -43,8 +47,8 @@ def main():
     buildings = build_buildings_layer(bdot, dem, osm, ce, cn)
     log(f"   Buildings: {len(buildings['records'])} (max Z={buildings['z_max']:.1f} m)")
 
-    log("=== 4. Building tran:Transportation (lane-level roads, individual rail tracks, medians) ===")
-    transport = build_transportation_layer(bdot, dem, osm, ce, cn)
+    log("=== 4. Building tran:Transportation (BDOT10k Master + Overture LRS/Connectors + OSM tracks) ===")
+    transport = build_transportation_layer(bdot, dem, osm, ce, cn, overture=overture)
     log("   Transportation stats: " + json.dumps(transport["stats"], ensure_ascii=False))
 
     log("=== 5. Building veg:Vegetation (OT_OIPR_P trees/monuments + OT_PTLZ/PTTR/PTUT PlantCover) ===")

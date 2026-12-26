@@ -293,7 +293,7 @@
     <span class="eco-badge">R-Tree • 0% CPU idle</span>
     <div class="brand-txt">
       <h1>Mokotów (OT_ADMS_A: 35,39 km²) — Model 3D</h1>
-      <div class="sub">BDOT10k + OSM (pasy &amp; tory) • Zieleń OT_OIPR/PTLZ • Wiaty LoD2 • GUGiK NMT/NMPT (bez orto)</div>
+      <div class="sub">BDOT10k Master • Overture Maps LRS • OSM tory &amp; pasy • Zieleń OT_OIPR • Wiaty LoD2 • GUGiK NMT</div>
     </div>
   </div>
   <div class="top-actions">
@@ -1284,7 +1284,9 @@ function showDistrictSummary() {
       'Indeks & CPU': `STR R-Tree (${m.tile_count} kafli, cache: ${MAX_CACHED_TILES}) • 0% CPU idle`,
       'Zakres NMT (Skarpa)': `${m.z_min_terrain} – ${m.z_max_terrain} m n.p.m.`,
       'Budynki (OT_BUBD_A)': `${c.buildings.toLocaleString('pl-PL')} (BDOT10k Master)`,
-      'Pasy ruchu (granularity=lane)': `${c.lane_traffic_spaces.toLocaleString('pl-PL')} pasów (${c.road_segments.toLocaleString('pl-PL')} odc., ${c.bus_lane_segments} buspasów)`,
+      'Pasy ruchu (granularity=lane)': `${c.lane_traffic_spaces.toLocaleString('pl-PL')} pasów (${c.road_segments.toLocaleString('pl-PL')} sekcji, ${c.bus_lane_segments} buspasów)`,
+      'Overture Maps LRS (segment)': `${(c.overture_matched_roads ?? 0).toLocaleString('pl-PL')} dop. (${c.overture_lrs_splits ?? 0} podziałów LRS, ${c.overture_release || '2026-12-16.0'})`,
+      'Overture Maps Connector (≤5m)': `${(c.overture_matched_connectors ?? 0).toLocaleString('pl-PL')} węzłów (${c.overture_prohibited_turn_nodes ?? 0} z zakazami skrętu)`,
       'Pojedyncze tory (OSM ADMS)': `${c.individual_tracks} nitek (${c.independent_osm_tracks ?? 0} niezależnych >20m od BDOT, densify ≤2m)`,
       'Wycięcie jezdni (3.2m diff)': `${c.carved_road_lanes ?? 0} pasów + ${c.carved_intersections ?? 0} węzłów (szyny NMT+0.12m)`,
       'Drogi rowerowe / pasy zieleni': `${c.cycleways.toLocaleString('pl-PL')} DDR / ${c.green_medians} wysp PTKM∩PTTR`,
@@ -1498,26 +1500,44 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     }, true);
   } else if (hit.kind === 'road') {
     const r = hit.data;
+    const ovId = r[17] || '—', ovLrs = r[18] || '—', ovSpd = r[19] || '—';
+    const ovSurf = r[20] || '—', ovAcc = r[21] || '—', ovCls = r[22] || '—', ovUsage = r[23] || 'car';
     showInspector({
-      id: r[0], module: 'tran:Road / tran:TrafficSpace (granularity="lane")', name: r[1],
+      id: r[0], module: 'tran:Road / tran:Section (BDOT10k + Overture LRS)', name: r[1],
       attrs: {
-        'Master Geometry': 'BDOT10k OT_SKJZ_L (Z + 0.06 m)',
-        'Klasa drogi': r[2], 'Szerokość przekroju': `${r[4]} m`, 'Nawierzchnia': r[5],
-        'Przycięcie na węzłach': `${r[15]} m`,
-        'Pasy ruchu (OSM)': r[6] || '—', 'Buspasy (bus:lanes)': r[7] || 'brak',
-        'Relacje skrętne (turn:lanes)': r[16] || '—',
-        'Kierunkowość (OSM)': r[8] || 'dwukierunkowa', 'Max prędkość': r[9] ? `${r[9]} km/h` : '—',
-        'Wersja BDOT10k': r[10] || '—', 'OSM timestamp': r[12] || '—',
-        'OSM nowszy': r[13] ? 'TAK' : 'NIE', 'Uzupełniono z OSM': r[14] || 'brak',
+        'Master Geometry': 'BDOT10k OT_SKJZ_L (Z + 0.06 m, ≤ 2m densify)',
+        'Klasa drogi (BDOT / Overture)': `${r[2]} / ${ovCls}`,
+        'Overture ID (segment)': ovId,
+        'Zakres LRS (between)': ovLrs,
+        'Ograniczenie prędkości': r[9] ? `${r[9]}` : (ovSpd !== '—' ? `${ovSpd} (Overture)` : '—'),
+        'Overture speed_limits': ovSpd,
+        'Nawierzchnia (BDOT / Overture)': `${r[5]} / ${ovSurf}`,
+        'Restrykcje dostępu (Overture)': ovAcc,
+        'Użycie (tran:usage)': ovUsage,
+        'Szerokość / pasy ruchu': `${r[4]} m | ${r[6] || '—'} pasów`,
+        'Buspasy / skręty (OSM)': `${r[7] || 'brak'} | ${r[16] || '—'}`,
+        'Kierunkowość / przycięcie': `${r[8] || 'dwukierunkowa'} | ${r[15]} m`,
+        'Wersja BDOT / OSM ts': `${r[10] || '—'} / ${r[12] || '—'}`,
       },
-      xml: `<tran:Road gml:id="${r[0]}">\n  <gml:name>${r[1]}</gml:name>\n  <tran:class>${r[2]}</tran:class>\n  <tran:section><tran:Section>\n    <tran:trafficSpace><tran:TrafficSpace>\n      <tran:granularity>lane</tran:granularity>\n    </tran:TrafficSpace></tran:trafficSpace>\n  </tran:Section></tran:section>\n</tran:Road>`
+      xml: `<tran:Section gml:id="${r[0]}">\n  <core:genericAttribute><gen:StringAttribute><gen:name>overture_id</gen:name><gen:value>${ovId}</gen:value></gen:StringAttribute></core:genericAttribute>\n  <core:genericAttribute><gen:StringAttribute><gen:name>overture_lrs_between</gen:name><gen:value>${ovLrs}</gen:value></gen:StringAttribute></core:genericAttribute>\n  <tran:trafficSpace><tran:TrafficSpace>\n    <tran:usage>${ovUsage}</tran:usage>\n    <tran:granularity>lane</tran:granularity>\n  </tran:TrafficSpace></tran:trafficSpace>\n</tran:Section>`
     }, true);
   } else if (hit.kind === 'inter') {
     const it = hit.data;
+    const ovCid = it[5] || '—';
+    const ovDist = (it[6] !== undefined && it[6] >= 0) ? `${it[6]} m` : 'brak (≤5 m)';
+    const ovRel = it[8] || 'Brak dopasowanego connector w promieniu 5 m';
     showInspector({
-      id: it[0], module: 'tran:Intersection (Węzeł BDOT10k)', name: it[1],
-      attrs: { 'Wloty': it[2], 'Hierarchia Z': 'Z + 0.06 m', 'EPSG:2180': `E ${it[3]}, N ${it[4]}` },
-      xml: `<tran:Intersection gml:id="${it[0]}"><gml:name>${it[1]}</gml:name></tran:Intersection>`
+      id: it[0], module: 'tran:Intersection (BDOT10k + Overture Connector)', name: it[1],
+      attrs: {
+        'Wloty BDOT10k': it[2],
+        'Overture ID (connector)': ovCid,
+        'Odległość dopasowania': ovDist,
+        'Zakazy skrętu (Overture)': it[7] || 0,
+        'Dozwolone relacje ruchu': ovRel,
+        'Hierarchia Z': 'Z + 0.06 m',
+        'EPSG:2180': `E ${it[3]}, N ${it[4]}`,
+      },
+      xml: `<tran:Intersection gml:id="${it[0]}">\n  <gml:name>${it[1]}</gml:name>\n  <core:genericAttribute><gen:StringAttribute><gen:name>overture_id</gen:name><gen:value>${ovCid}</gen:value></gen:StringAttribute></core:genericAttribute>\n  <core:genericAttribute><gen:StringAttribute><gen:name>permitted_relations</gen:name><gen:value>${ovRel}</gen:value></gen:StringAttribute></core:genericAttribute>\n</tran:Intersection>`
     }, true);
   } else if (hit.kind === 'tram') {
     const tr = hit.data;
