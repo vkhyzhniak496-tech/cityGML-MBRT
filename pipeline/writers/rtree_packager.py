@@ -17,6 +17,8 @@ import numpy as np
 from pipeline.config import (
     SRS_NAME,
     TILES_DIR,
+    Z_OFF_BUS_LANE,
+    Z_OFF_INTERSECTION,
     Z_OFF_MEDIAN,
     Z_OFF_PLANTCOVER,
     Z_OFF_PTKM,
@@ -98,6 +100,8 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
     r_tris = transport["road_pos"].reshape(-1, 3, 3)
     r_ids = transport["road_ids"]
     r_cc = transport["road_cc"]
+    bus_tris = transport["bus_pos"].reshape(-1, 3, 3)
+    bus_ids = transport["bus_ids"]
     lm_segs = transport["lane_mark_pos"].reshape(-1, 2, 3)
 
     i_tris = transport["inter_pos"].reshape(-1, 3, 3)
@@ -118,12 +122,14 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
 
     n_b = len(buildings["records"])
     n_r = len(transport["road_meta"])
+    n_bus = len(transport["bus_meta"])
     n_i = len(transport["inter_meta"])
     n_tr = len(transport["track_records"])
     n_w = len(water["records"])
 
     b_aabbs = _compute_aabbs(buildings["wall_pos"], b_wall_ids, n_b)
     r_aabbs = _compute_aabbs(transport["road_pos"], r_ids, n_r)
+    bus_aabbs = _compute_aabbs(transport["bus_pos"], bus_ids, n_bus)
     i_aabbs = _compute_aabbs(transport["inter_pos"], i_ids, n_i)
     tr_aabbs = _compute_aabbs(transport["tram_pos"], tr_ids, n_tr)
     w_aabbs = _compute_aabbs(water["water_pos"], w_ids, n_w)
@@ -150,6 +156,7 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
         return nearest_tile(c[:, 0], c[:, 2])
 
     r_tile = nearest_tile(0.5 * (r_aabbs[:, 0] + r_aabbs[:, 2]), 0.5 * (r_aabbs[:, 1] + r_aabbs[:, 3]))
+    bus_tile = nearest_tile(0.5 * (bus_aabbs[:, 0] + bus_aabbs[:, 2]), 0.5 * (bus_aabbs[:, 1] + bus_aabbs[:, 3])) if n_bus > 0 else np.zeros((0,), dtype=np.int32)
     i_tile = nearest_tile(0.5 * (i_aabbs[:, 0] + i_aabbs[:, 2]), 0.5 * (i_aabbs[:, 1] + i_aabbs[:, 3]))
     tr_tile = nearest_tile(0.5 * (tr_aabbs[:, 0] + tr_aabbs[:, 2]), 0.5 * (tr_aabbs[:, 1] + tr_aabbs[:, 3]))
 
@@ -164,6 +171,7 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
     wall_ft = b_tile[b_wall_ids]
     roof_ft = b_tile[b_roof_ids]
     road_ft = r_tile[r_ids]
+    bus_ft = bus_tile[bus_ids] if len(bus_ids) > 0 else np.zeros((0,), dtype=np.int32)
     inter_ft = i_tile[i_ids]
     tram_ft = tr_tile[tr_ids]
 
@@ -181,6 +189,10 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
         ]
         for r in transport["road_meta"]
     ]
+    bus_compact = [
+        [b["id"], b["name"], b["street"], b["w"], b["bus_tag"], b["spd"], b["mat"], b["ov_id"], b["ov_lrs"], b["dir"]]
+        for b in transport["bus_meta"]
+    ]
     i_compact = [
         [
             i["id"], i["name"], i["deg"], i["ce"], i["cn"],
@@ -197,17 +209,19 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
     for t in range(num_tiles):
         b_orig = np.where(b_tile == t)[0]
         r_orig = np.where(r_tile == t)[0]
+        bus_orig = np.where(bus_tile == t)[0]
         i_orig = np.where(i_tile == t)[0]
         tr_orig = np.where(tr_tile == t)[0]
 
         b_rm = np.full(n_b, -1, dtype=np.int32); b_rm[b_orig] = np.arange(len(b_orig), dtype=np.int32)
         r_rm = np.full(n_r, -1, dtype=np.int32); r_rm[r_orig] = np.arange(len(r_orig), dtype=np.int32)
+        bus_rm = np.full(n_bus, -1, dtype=np.int32); bus_rm[bus_orig] = np.arange(len(bus_orig), dtype=np.int32)
         i_rm = np.full(n_i, -1, dtype=np.int32); i_rm[i_orig] = np.arange(len(i_orig), dtype=np.int32)
         tr_rm = np.full(n_tr, -1, dtype=np.int32); tr_rm[tr_orig] = np.arange(len(tr_orig), dtype=np.int32)
 
-        wm, rm, rdm, im, trm = wall_ft == t, roof_ft == t, road_ft == t, inter_ft == t, tram_ft == t
-        t_b_aabb, t_r_aabb, t_i_aabb, t_tr_aabb = b_aabbs[b_orig], r_aabbs[r_orig], i_aabbs[i_orig], tr_aabbs[tr_orig]
-        all_a = [a for a in (t_b_aabb, t_r_aabb, t_i_aabb, t_tr_aabb) if len(a) > 0]
+        wm, rm, rdm, busm, im, trm = wall_ft == t, roof_ft == t, road_ft == t, bus_ft == t, inter_ft == t, tram_ft == t
+        t_b_aabb, t_r_aabb, t_bus_aabb, t_i_aabb, t_tr_aabb = b_aabbs[b_orig], r_aabbs[r_orig], bus_aabbs[bus_orig], i_aabbs[i_orig], tr_aabbs[tr_orig]
+        all_a = [a for a in (t_b_aabb, t_r_aabb, t_bus_aabb, t_i_aabb, t_tr_aabb) if len(a) > 0]
         cat_a = np.concatenate(all_a, axis=0)
         tbbox = [round(float(cat_a[:, 0].min()), 1), round(float(cat_a[:, 1].min()), 1), round(float(cat_a[:, 2].max()), 1), round(float(cat_a[:, 3].max()), 1)]
 
@@ -219,6 +233,8 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
         pk.add("road_pos", r_tris[rdm].reshape(-1, 3))
         pk.add("road_ids", r_rm[r_ids[rdm]].astype(np.uint16))
         pk.add("road_cc", r_cc[rdm].astype(np.uint8))
+        pk.add("bus_pos", bus_tris[busm].reshape(-1, 3) if len(bus_tris) > 0 else np.zeros((0, 3), dtype=np.float32))
+        pk.add("bus_ids", bus_rm[bus_ids[busm]].astype(np.uint16) if len(bus_ids) > 0 else np.zeros((0,), dtype=np.uint16))
         pk.add("lane_mark_pos", lm_segs[lm_t == t].reshape(-1, 3))
         pk.add("inter_pos", i_tris[im].reshape(-1, 3))
         pk.add("inter_ids", i_rm[i_ids[im]].astype(np.uint16))
@@ -232,6 +248,7 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
         pk.add("cycle_pos", cycle_tris[cycle_t == t].reshape(-1, 3))
         pk.add("b_aabb", t_b_aabb)
         pk.add("r_aabb", t_r_aabb)
+        pk.add("bus_aabb", t_bus_aabb)
         pk.add("i_aabb", t_i_aabb)
         pk.add("tr_aabb", t_tr_aabb)
 
@@ -244,6 +261,7 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
                 "id": t, "bbox": tbbox, "toc": pk.toc,
                 "buildings": [b_compact[int(x)] for x in b_orig],
                 "roads": [r_compact[int(x)] for x in r_orig],
+                "bus_lanes": [bus_compact[int(x)] for x in bus_orig],
                 "intersections": [i_compact[int(x)] for x in i_orig],
                 "trams": [tr_compact[int(x)] for x in tr_orig],
             }, mf, ensure_ascii=False, separators=(",", ":"))
@@ -275,6 +293,7 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
     ov_pk.add("tree_inst", vegetation["tree_inst"])
     ov_pk.add("ov_road_pos", r_tris[art_mask].reshape(-1, 3))
     ov_pk.add("ov_road_cc", r_cc[art_mask].astype(np.uint8))
+    ov_pk.add("ov_bus_pos", transport["bus_pos"])
     ov_pk.add("ov_tram_pos", transport["tram_pos"])
     ov_pk.add("ov_wall_pos", b_wall_tris[tw_m].reshape(-1, 3))
     ov_pk.add("ov_wall_cat", np.array([buildings["records"][i]["cat_i"] for i in b_wall_ids[tw_m]], dtype=np.uint8))
@@ -354,7 +373,9 @@ def package_rtree_viewer(bdot, relief, buildings, transport, vegetation, water, 
                 "ptkm_plazas": Z_OFF_PTKM,
                 "green_medians": Z_OFF_MEDIAN,
                 "skdr_cycleways": Z_OFF_SKDR_CYCLE,
+                "intersections": Z_OFF_INTERSECTION,
                 "skjz_roads_lanes": Z_OFF_SKJZ_ROAD,
+                "bus_lanes": Z_OFF_BUS_LANE,
                 "sktr_tracks": Z_OFF_SKTR_TRACK,
             },
             "counts": counts,

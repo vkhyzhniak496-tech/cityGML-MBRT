@@ -56,8 +56,18 @@ for t in idx["tiles"]:
         tm = json.load(mf)
     for k, e in tm["toc"].items():
         assert e["offset"] + e["bytes"] <= bsz, f"TOC overflow in {bp}:{k}"
-    for req_k in ("lane_mark_pos", "sleeper_pos", "median_pos", "rail_tri_pos"):
+    for req_k in ("lane_mark_pos", "sleeper_pos", "median_pos", "rail_tri_pos", "bus_pos", "bus_ids"):
         assert req_k in tm["toc"], f"Missing {req_k} in {mp}"
+    # Verify split track MBRs are compact (max span <= 40m per <=25m segment!)
+    tr_a = tm["toc"]["tr_aabb"]
+    if tr_a["count"] > 0:
+        import struct
+        with open(bp, "rb") as bf:
+            bf.seek(tr_a["offset"])
+            vals = struct.unpack(f"<{tr_a['count']}f", bf.read(tr_a["bytes"]))
+        for k in range(0, len(vals), 6):
+            span = max(vals[k+2] - vals[k], vals[k+3] - vals[k+1])
+            assert span <= 45.0, f"Oversized TRAN_TRACK MBR ({span:.1f} m) in {mp}"
 
 ov_sz = os.path.getsize(os.path.join(TILES, "overview.bin"))
 gz_sz = os.path.getsize(os.path.join(VIEWER, "data", "warszawa_mokotow_citygml3.gml.gz"))
@@ -86,6 +96,7 @@ for needle in (
 assert "ortho_mokotow_full.jpg" not in html, "Orthophoto texture should be removed from viewer/index.html"
 assert "rail_tri_pos" in html and "BUILD_V" in html, "Expected cache-busted rail_tri_pos in viewer/index.html"
 assert "overture_id" in html and "overture_lrs_between" in html and "permitted_relations" in html, "Expected Overture attributes in viewer/index.html"
+assert "Line.threshold = 0.8" in html and "intersectObject" in html and "polygonOffsetFactor: -2.4" in html, "Expected exact raycasting & red busLane material in viewer/index.html"
 
 match = re.search(r'<script type="module">([\s\S]*?)</script>', html)
 assert match

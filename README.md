@@ -3,8 +3,8 @@
 Interaktywna wizualizacja 3D oraz pełny model **OGC CityGML 3.0** dla dzielnicy **Mokotów** w Warszawie w dokładnych granicach administracyjnych `OT_ADMS_A` (`35,39 km²`, `16` osiedli, `EPSG:2180` + `PL-EVRF2007-NH`), zoptymalizowana pod **0% CPU w spoczynku (STR R-Tree)**, urządzenia mobilne i hosting statyczny **GitHub Pages**.
 
 - **Wizualizacja 3D (GitHub Pages):** https://vkhyzhniak496-tech.github.io/cityGML-MBRT/
-- **Plik CityGML 3.0 (`.gml.gz`, `14,15 MB`):** `viewer/data/warszawa_mokotow_citygml3.gml.gz`
-- **Raport walidacji XSD OGC CityGML 3.0:** `output/validation_report.json` (`valid: true`, **0 błędów**, `235 073` elementów sprawdzonych wobec oficjalnych XSD, `388 665` unikalnych `gml:id`, `2 212 321` wierzchołków 3D)
+- **Plik CityGML 3.0 (`.gml.gz`, `14,22 MB`):** `viewer/data/warszawa_mokotow_citygml3.gml.gz`
+- **Raport walidacji XSD OGC CityGML 3.0:** `output/validation_report.json` (`valid: true`, **0 błędów**, `240 308` elementów sprawdzonych wobec oficjalnych XSD, `399 640` unikalnych `gml:id`, `2 224 038` wierzchołków 3D)
 
 ## Modularna architektura potoku (`pipeline/`)
 
@@ -36,8 +36,10 @@ Kod rozdzielono według **źródeł danych** i **warstw tematycznych CityGML 3.0
 - Tereny komunikacyjne / place (`OT_PTKM_A`): `Z + 0,03 m` (`polygonOffsetFactor: -1`)
 - Pasy zieleni i wyspy (`OT_PTKM_A ∩ OT_PTTR_A`): `Z + 0,036 m` (`polygonOffsetFactor: -1.2`)
 - Drogi rowerowe i ciągi piesze (`OT_SKRP_L` + `cycleway`): `Z + 0,045 m` (`polygonOffsetFactor: -1.5`)
-- Jezdnie, pasy ruchu i węzły (`OT_SKJZ_L`): `Z + 0,06 m` (`polygonOffsetFactor: -2`), linie pasów `+0,072 m`
-- Pojedyncze torowiska (`OSM w OT_ADMS_A`, densify `≤ 2,0 m`): podsypka `Z + 0,09 m` (`polygonOffsetFactor: -3`), podkłady `+0,105 m`, szyny 3D `Z + 0,12 m` (`polygonOffsetFactor: -4`)
+- Tarcze skrzyżowań (`tran:Intersection`, scalone przez `unary_union` + `buffer(0.2).buffer(-0.2)`): `Z + 0,058 m` (`polygonOffsetFactor: -1.8`)
+- Jezdnie i pasy ruchu (`OT_SKJZ_L`, płaskie zakończenia `cap_style=2`): `Z + 0,06 m` (`polygonOffsetFactor: -2`), linie pasów `+0,072 m`
+- Wydzielone buspasy (`3,25 m`, kolor czerwony, klikalne osobno): `Z + 0,062 m` (`polygonOffsetFactor: -2.4`)
+- Pojedyncze torowiska (`3 208` segmentów `≤ 25 m` w R-Tree, densify `≤ 2,0 m`): podsypka `Z + 0,09 m` (`polygonOffsetFactor: -3`), podkłady `+0,105 m`, szyny 3D `Z + 0,12 m` (`polygonOffsetFactor: -4`)
 - Perony przystankowe (`frn:CityFurniture`): `Z + 0,15 m`
 
 ## Przebudowa i uruchomienie lokalne

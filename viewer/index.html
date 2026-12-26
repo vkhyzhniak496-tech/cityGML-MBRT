@@ -429,14 +429,14 @@ const ROAD_PALETTE = [
   { hex: 0xeab308, label: 'Klasa Z (zbiorcza)' },
   { hex: 0x64748b, label: 'Klasa L (lokalna)' },
   { hex: 0x475569, label: 'Klasa D / wewn.' },
-  { hex: 0x06b6d4, label: 'Buspas (bus:lanes)' },
-  { hex: 0xdc2626, label: 'Drogi rowerowe' },
+  { hex: 0xdc2626, label: 'BUSPAS (3,25 m, +0,062m)' },
+  { hex: 0xea580c, label: 'Drogi rowerowe (+0,045m)' },
   { hex: 0x4ade80, label: 'Pasy zieleni (PTKM∩PTTR)' },
 ];
 
 const LAYER_STATE = {
   terrain: true, border: true, plantcover: true, ptkm: true, medians: true,
-  paths: true, roads: true, intersections: true, trams: true,
+  paths: true, intersections: true, roads: true, bus_lanes: true, trams: true,
   buildings: true, trees: true, water: true, stops: true,
 };
 
@@ -446,10 +446,11 @@ const LAYER_DEFS = [
   { key: 'plantcover',    label: 'Pokrycie roślinne (PTLZ/TR)',mod: 'veg:PlantCover',            z: '+0.015m', color: '#15803d' },
   { key: 'ptkm',          label: 'Tereny kom. (OT_PTKM_A)',   mod: 'tran:Square',                z: '+0.03m',  color: '#94a3b8' },
   { key: 'medians',       label: 'Pasy zieleni / wyspy',      mod: 'tran:AuxTrafficArea',        z: '+0.036m', color: '#4ade80' },
-  { key: 'paths',         label: 'Drogi rowerowe & piesze',   mod: 'OT_SKRP_L + cycleway',       z: '+0.045m', color: '#dc2626' },
-  { key: 'roads',         label: 'Jezdnie i pasy (SKJZ+OSM)', mod: 'tran:Road (lane)',           z: '+0.06m',  color: '#475569' },
-  { key: 'intersections', label: 'Węzły drogowe (przycięte)', mod: 'tran:Intersection',          z: '+0.06m',  color: '#38bdf8' },
-  { key: 'trams',         label: 'Czynne tory i szyny (OSM)', mod: 'tran:Railway (≤2m dens.)',  z: '+0.12m',  color: '#f8fafc' },
+  { key: 'paths',         label: 'Drogi rowerowe & piesze',   mod: 'OT_SKRP_L + cycleway',       z: '+0.045m', color: '#ea580c' },
+  { key: 'intersections', label: 'Tarcze skrzyżowań (union)', mod: 'tran:Intersection',          z: '+0.058m', color: '#38bdf8' },
+  { key: 'roads',         label: 'Jezdnie i pasy (SKJZ+LRS)', mod: 'tran:Road (lane)',           z: '+0.06m',  color: '#475569' },
+  { key: 'bus_lanes',     label: 'Buspasy (3,25 m czerwone)', mod: 'tran:TrafficSpace (busLane)',z: '+0.062m', color: '#dc2626' },
+  { key: 'trams',         label: 'Czynne tory i szyny (OSM)', mod: 'tran:Railway (≤25m seg.)',   z: '+0.12m',  color: '#f8fafc' },
   { key: 'buildings',     label: 'Budynki 3D (OT_BUBD_A)',    mod: 'bldg:Building',              z: 'NMPT',    color: '#eab308' },
   { key: 'trees',         label: 'Drzewa i pomniki (OIPR_P)', mod: 'veg:SolitaryVegetation',     z: 'NMT',     color: '#22c55e' },
   { key: 'water',         label: 'Wody (Wisła, Czerniak.)',   mod: 'wtr:WaterBody',              z: 'NMT',     color: '#0284c7' },
@@ -602,18 +603,22 @@ const SHARED_MAT = {
     polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -1.5,
   }),
   cycle: new THREE.MeshLambertMaterial({
-    color: 0xdc2626, transparent: true, opacity: 0.90, side: THREE.DoubleSide,
+    color: 0xea580c, transparent: true, opacity: 0.90, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -1.6, polygonOffsetUnits: -1.6,
+  }),
+  inter: new THREE.MeshLambertMaterial({
+    color: 0x3b495e, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1.8, polygonOffsetUnits: -1.8,
   }),
   road: new THREE.MeshLambertMaterial({
     vertexColors: true, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   }),
-  laneMark: new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.78 }),
-  inter: new THREE.MeshLambertMaterial({
-    color: 0x3b495e, side: THREE.DoubleSide,
-    polygonOffset: true, polygonOffsetFactor: -2.1, polygonOffsetUnits: -2.1,
+  busLane: new THREE.MeshLambertMaterial({
+    color: 0xdc2626, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2.4, polygonOffsetUnits: -2.4,
   }),
+  laneMark: new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.78 }),
   tramBallast: new THREE.MeshLambertMaterial({
     color: 0x57534e, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
@@ -650,7 +655,7 @@ let BUILD_V = '';
 let heightfield = null;
 let treeInstArr = null;
 let terrainMesh = null, terrainMatClay, terrainMatHypso, terrainMatLight, terrainMatWire;
-let ovWallMesh = null, ovRoofMesh = null, ovRoadMesh = null, ovTramGroup = null;
+let ovWallMesh = null, ovRoofMesh = null, ovRoadMesh = null, ovBusMesh = null, ovTramGroup = null;
 let ovWallCat, ovWallH, ovRoofCat, ovRoofH, ovRoadCC;
 let waterAABBs = null;
 let currentMode = 'urban';
@@ -1089,7 +1094,7 @@ async function loadTile(tileInfo) {
       pg.visible = LAYER_STATE.paths; grp.add(pg); layers.paths = pg;
     }
 
-    const rdPos = sliceTyped(tBuf, toc.road_pos), rdCC = sliceTyped(tBuf, toc.road_cc);
+    const rdPos = sliceTyped(tBuf, toc.road_pos), rdIds = sliceTyped(tBuf, toc.road_ids), rdCC = sliceTyped(tBuf, toc.road_cc);
     const lmPos = toc.lane_mark_pos ? sliceTyped(tBuf, toc.lane_mark_pos) : new Float32Array(0);
     if (rdPos.length > 0) {
       const rg = new THREE.Group();
@@ -1098,26 +1103,44 @@ async function loadTile(tileInfo) {
       rg.add(rm);
       if (lmPos.length > 0) rg.add(makeLineSegments(lmPos, SHARED_MAT.laneMark, 5));
       rg.visible = LAYER_STATE.roads; grp.add(rg);
-      layers.roads = { group: rg, mesh: rm, cc: rdCC };
+      layers.roads = { group: rg, mesh: rm, ids: rdIds, cc: rdCC };
     }
 
-    const inPos = sliceTyped(tBuf, toc.inter_pos);
-    if (inPos.length > 0) { const im = makeTriMesh(inPos, SHARED_MAT.inter, 4); im.visible = LAYER_STATE.intersections; grp.add(im); layers.intersections = im; }
+    const busPos = toc.bus_pos ? sliceTyped(tBuf, toc.bus_pos) : new Float32Array(0);
+    const busIds = toc.bus_ids ? sliceTyped(tBuf, toc.bus_ids) : new Uint16Array(0);
+    if (busPos.length > 0) {
+      const bm = makeTriMesh(busPos, SHARED_MAT.busLane, 5);
+      bm.visible = LAYER_STATE.bus_lanes; grp.add(bm);
+      layers.bus_lanes = { mesh: bm, ids: busIds };
+    }
 
-    const trPos = sliceTyped(tBuf, toc.tram_pos);
+    const inPos = sliceTyped(tBuf, toc.inter_pos), inIds = sliceTyped(tBuf, toc.inter_ids);
+    if (inPos.length > 0) {
+      const im = makeTriMesh(inPos, SHARED_MAT.inter, 4);
+      im.visible = LAYER_STATE.intersections; grp.add(im);
+      layers.intersections = { mesh: im, ids: inIds };
+    }
+
+    const trPos = sliceTyped(tBuf, toc.tram_pos), trIds = sliceTyped(tBuf, toc.tram_ids);
     const rlPos = toc.rail_tri_pos ? sliceTyped(tBuf, toc.rail_tri_pos) : new Float32Array(0);
     const slPos = toc.sleeper_pos ? sliceTyped(tBuf, toc.sleeper_pos) : new Float32Array(0);
     if (trPos.length > 0) {
       const tg = new THREE.Group();
-      tg.add(makeTriMesh(trPos, SHARED_MAT.tramBallast, 6));
+      const tbMesh = makeTriMesh(trPos, SHARED_MAT.tramBallast, 6);
+      tg.add(tbMesh);
       if (slPos.length > 0) tg.add(makeLineSegments(slPos, SHARED_MAT.sleeper, 7));
       if (rlPos.length > 0) tg.add(makeTriMesh(rlPos, SHARED_MAT.rail, 7));
-      tg.visible = LAYER_STATE.trams; grp.add(tg); layers.trams = tg;
+      tg.visible = LAYER_STATE.trams; grp.add(tg);
+      layers.trams = { group: tg, mesh: tbMesh, ids: trIds };
     }
 
     const entry = {
       id: tid, bbox: tileInfo.bbox, group: grp, layers, meta: tMeta, mode: currentMode, lastUsed: performance.now(),
-      aabbs: { b: sliceTyped(tBuf, toc.b_aabb), r: sliceTyped(tBuf, toc.r_aabb), i: sliceTyped(tBuf, toc.i_aabb), tr: sliceTyped(tBuf, toc.tr_aabb) },
+      aabbs: {
+        b: sliceTyped(tBuf, toc.b_aabb), r: sliceTyped(tBuf, toc.r_aabb),
+        bus: toc.bus_aabb ? sliceTyped(tBuf, toc.bus_aabb) : new Float32Array(0),
+        i: sliceTyped(tBuf, toc.i_aabb), tr: sliceTyped(tBuf, toc.tr_aabb),
+      },
     };
     grp.visible = isDetailMode && currentVisibleTileIds.has(tid);
     baseGroups.tilesRoot.add(grp);
@@ -1187,9 +1210,10 @@ function updatePerfHud() {
 }
 
 // ---------------------------------------------------------------------------
-// O(log N) R-Tree Ray Picking (+ Stops & Trees AABB)
+// O(log N) R-Tree Broad-Phase + Exact Geometric Ray-Triangle Picking!
 // ---------------------------------------------------------------------------
 const _raycaster = new THREE.Raycaster();
+_raycaster.params.Line.threshold = 0.8;
 const _ptr = new THREE.Vector2();
 
 function pickViaRTree(clientX, clientY) {
@@ -1198,6 +1222,7 @@ function pickViaRTree(clientX, clientY) {
   _ptr.x = ((clientX - rect.left) / rect.width) * 2 - 1;
   _ptr.y = -((clientY - rect.top) / rect.height) * 2 + 1;
   _raycaster.setFromCamera(_ptr, camera);
+  _raycaster.params.Line.threshold = 0.8;
 
   const ray = _raycaster.ray;
   const ox = ray.origin.x, oy = ray.origin.y / currentExag, oz = ray.origin.z;
@@ -1206,51 +1231,87 @@ function pickViaRTree(clientX, clientY) {
   const invDy = 1 / (Math.abs(dy) < 1e-8 ? 1e-8 : dy);
   const invDz = 1 / (Math.abs(dz) < 1e-8 ? 1e-8 : dz);
 
-  let best = null;
-  const testAABBArray = (arr, kind, list, padY = 0) => {
-    const n = arr.length / 6;
-    for (let i = 0; i < n; i++) {
-      const k = i * 6;
-      const t = rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, arr[k], arr[k+1], arr[k+2], arr[k+3], arr[k+4]-padY, arr[k+5]+padY);
-      if (t >= 0 && (!best || t < best.t)) best = { t, kind, data: list[i] };
+  // Collect exact geometric hits sorted by true world-space distance along camera ray
+  const hits = [];
+  const toWorldDist = (t) => Math.hypot(dx * t, dy * t * currentExag, dz * t);
+
+  const testMeshExact = (mesh, idsArr, kind, list) => {
+    if (!mesh || !idsArr || !list || !list.length) return;
+    mesh.updateMatrixWorld();
+    const res = _raycaster.intersectObject(mesh, false);
+    if (res.length > 0 && res[0].faceIndex !== undefined) {
+      const objIdx = idsArr[res[0].faceIndex];
+      if (objIdx !== undefined && list[objIdx]) {
+        hits.push({ dist: res[0].distance, kind, data: list[objIdx] });
+      }
     }
   };
 
   if (LAYER_STATE.stops) {
     for (const mt of INDEX.metro) {
-      const t = rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, mt.pos[0]-24, mt.pos[2]-24, mt.pos[0]+24, mt.pos[2]+24, mt.pos[1], mt.pos[1]+65);
-      if (t >= 0 && (!best || t < best.t)) best = { t, kind: 'metro', data: mt };
+      const t = rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, mt.pos[0]-22, mt.pos[2]-22, mt.pos[0]+22, mt.pos[2]+22, mt.pos[1], mt.pos[1]+62);
+      if (t >= 0) hits.push({ dist: toWorldDist(t), kind: 'metro', data: mt });
     }
     for (const st of INDEX.stops) {
-      const t = rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, st.pos[0]-4.2, st.pos[2]-4.2, st.pos[0]+4.2, st.pos[2]+4.2, st.pos[1], st.pos[1]+3.4);
-      if (t >= 0 && (!best || t < best.t)) best = { t, kind: 'stop', data: st };
+      const t = rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, st.pos[0]-3.6, st.pos[2]-3.6, st.pos[0]+3.6, st.pos[2]+3.6, st.pos[1], st.pos[1]+3.0);
+      if (t >= 0) hits.push({ dist: toWorldDist(t), kind: 'stop', data: st });
     }
   }
 
+  // Broad-phase STR R-Tree -> exact triangle raycast ONLY inside the 1-3 pierced leaf tiles!
   const hitTiles = rtreeSearchRay(INDEX.rtree, ox, oz, invDx, invDz);
   for (const ti of hitTiles) {
     const cached = tileCache.get(ti.id);
     if (!cached || !cached.group.visible) continue;
-    if (LAYER_STATE.buildings && currentMode !== 'transport') testAABBArray(cached.aabbs.b, 'bldg', cached.meta.buildings, 0);
-    if (LAYER_STATE.trams) testAABBArray(cached.aabbs.tr, 'tram', cached.meta.trams, 1.5);
-    if (LAYER_STATE.roads) testAABBArray(cached.aabbs.r, 'road', cached.meta.roads, 1.2);
-    if (LAYER_STATE.intersections) testAABBArray(cached.aabbs.i, 'inter', cached.meta.intersections, 1.2);
-    if (LAYER_STATE.buildings && currentMode === 'transport' && !best) testAABBArray(cached.aabbs.b, 'bldg', cached.meta.buildings, 0);
+    const L = cached.layers;
+    if (LAYER_STATE.buildings && L.buildings) {
+      testMeshExact(L.buildings.wm, L.buildings.wIds, 'bldg', cached.meta.buildings);
+      testMeshExact(L.buildings.rm, L.buildings.rIds, 'bldg', cached.meta.buildings);
+    }
+    if (LAYER_STATE.bus_lanes && L.bus_lanes) {
+      testMeshExact(L.bus_lanes.mesh, L.bus_lanes.ids, 'bus', cached.meta.bus_lanes);
+    }
+    if (LAYER_STATE.roads && L.roads) {
+      testMeshExact(L.roads.mesh, L.roads.ids, 'road', cached.meta.roads);
+    }
+    if (LAYER_STATE.intersections && L.intersections) {
+      testMeshExact(L.intersections.mesh, L.intersections.ids, 'inter', cached.meta.intersections);
+    }
+    if (LAYER_STATE.trams && L.trams) {
+      testMeshExact(L.trams.mesh, L.trams.ids, 'tram', cached.meta.trams);
+    }
   }
 
   if (LAYER_STATE.trees && treeInstArr && INDEX.trees_meta) {
     const nT = Math.floor(treeInstArr.length / 6);
     for (let i = 0; i < nT; i++) {
       const k = i * 6;
-      const x = treeInstArr[k], y = treeInstArr[k+1], z = treeInstArr[k+2], h = treeInstArr[k+3], r = treeInstArr[k+4] * 0.55;
+      const x = treeInstArr[k], y = treeInstArr[k+1], z = treeInstArr[k+2], h = treeInstArr[k+3], r = treeInstArr[k+4] * 0.45;
       const t = rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, x - r, z - r, x + r, z + r, y, y + h);
-      if (t >= 0 && (!best || t < best.t)) best = { t, kind: 'tree', data: INDEX.trees_meta[i] };
+      if (t >= 0) hits.push({ dist: toWorldDist(t), kind: 'tree', data: INDEX.trees_meta[i] });
     }
   }
 
-  if (!best && LAYER_STATE.water && waterAABBs) testAABBArray(waterAABBs, 'water', INDEX.water, 1.5);
+  if (hits.length === 0 && LAYER_STATE.water && waterAABBs) {
+    const n = waterAABBs.length / 6;
+    for (let i = 0; i < n; i++) {
+      const k = i * 6;
+      const t = rayIntersectsAABB3D(ox, oy, oz, invDx, invDy, invDz, waterAABBs[k], waterAABBs[k+1], waterAABBs[k+2], waterAABBs[k+3], waterAABBs[k+4]-1.0, waterAABBs[k+5]+1.0);
+      if (t >= 0) hits.push({ dist: toWorldDist(t), kind: 'water', data: INDEX.water[i] });
+    }
+  }
 
-  document.getElementById('pf-pick').textContent = `${(performance.now() - t0).toFixed(2)} ms (${hitTiles.length} liści)`;
+  // Sort strictly by true geometric distance from camera ray origin!
+  // In transport mode, ignore semi-transparent buildings when a transport surface is hit directly.
+  let pool = hits;
+  if (currentMode === 'transport') {
+    const nonBldg = hits.filter(h => h.kind !== 'bldg');
+    if (nonBldg.length > 0) pool = nonBldg;
+  }
+  pool.sort((a, b) => a.dist - b.dist);
+  const best = pool.length > 0 ? pool[0] : null;
+
+  document.getElementById('pf-pick').textContent = `${(performance.now() - t0).toFixed(2)} ms (${hitTiles.length} liści, exact)`;
   return best;
 }
 
@@ -1327,6 +1388,7 @@ function applyLayerVisibility(key, vis) {
   else {
     if (key === 'buildings' && ovWallMesh) { ovWallMesh.visible = vis; ovRoofMesh.visible = vis; }
     if (key === 'roads' && ovRoadMesh) ovRoadMesh.visible = vis;
+    if (key === 'bus_lanes' && ovBusMesh) ovBusMesh.visible = vis;
     if (key === 'trams' && ovTramGroup) ovTramGroup.visible = vis;
     for (const [, entry] of tileCache) {
       const l = entry.layers[key];
@@ -1392,6 +1454,11 @@ async function init() {
   const ovRPos = sliceTyped(ovBuf, toc.ov_road_pos); ovRoadCC = sliceTyped(ovBuf, toc.ov_road_cc);
   if (ovRPos.length > 0) { ovRoadMesh = makeTriMesh(ovRPos, SHARED_MAT.road, 4); baseGroups.overview.add(ovRoadMesh); }
 
+  if (toc.ov_bus_pos && toc.ov_bus_pos.count > 0) {
+    ovBusMesh = makeTriMesh(sliceTyped(ovBuf, toc.ov_bus_pos), SHARED_MAT.busLane, 5);
+    baseGroups.overview.add(ovBusMesh);
+  }
+
   ovTramGroup = new THREE.Group();
   const ovTPos = sliceTyped(ovBuf, toc.ov_tram_pos);
   if (ovTPos.length > 0) ovTramGroup.add(makeTriMesh(ovTPos, SHARED_MAT.tramBallast, 6));
@@ -1437,8 +1504,9 @@ async function init() {
   const cntMap = {
     terrain: `${c.tin_triangles_gml} Δ`, border: `${m.adms_unit.vertices} pkt`,
     plantcover: c.plant_covers, ptkm: c.ptkm_plazas, medians: c.green_medians,
-    paths: `${c.cycleways} DDR`, roads: `${c.lane_traffic_spaces} pas.`,
-    intersections: c.intersections, trams: `${c.individual_tracks} tor.`,
+    paths: `${c.cycleways} DDR`, intersections: `${c.intersections} union`,
+    roads: `${c.lane_traffic_spaces} pas.`, bus_lanes: `${c.bus_lane_segments} bus.`,
+    trams: `${c.individual_tracks} seg.`,
     buildings: c.buildings, trees: `${c.trees_total} (${c.trees_monuments}★)`,
     water: c.waterbodies, stops: `${c.transit_stops}+${c.metro_stations}M`,
   };
@@ -1498,6 +1566,24 @@ renderer.domElement.addEventListener('pointerup', (e) => {
       },
       xml: `<bldg:Building gml:id="${b[0]}">\n  <gml:name>${b[1]}</gml:name>\n  <con:height><con:Height><con:value uom="m">${b[5]}</con:value></con:Height></con:height>\n  <bldg:storeysAboveGround>${b[4]}</bldg:storeysAboveGround>\n</bldg:Building>`
     }, true);
+  } else if (hit.kind === 'bus') {
+    const bl = hit.data;
+    showInspector({
+      id: bl[0], module: 'tran:TrafficSpace (BUSPAS — 3,25 m)', name: bl[1],
+      attrs: {
+        'Ulica': bl[2],
+        'Funkcja / użycie': 'busLane / bus (skrajny prawy pas)',
+        'Szerokość buspasa': `${bl[3]} m`,
+        'Rzędna Z': 'NMT + 0.062 m (polygonOffset -2.4)',
+        'Tag bus:lanes (OSM/Overture)': bl[4] || 'busLane',
+        'Ograniczenie prędkości': bl[5] || '—',
+        'Nawierzchnia': bl[6] || 'asphalt',
+        'Overture ID (segment)': bl[7] || '—',
+        'Zakres LRS (between)': bl[8] || '—',
+        'Kierunek ruchu': bl[9] || 'forwards',
+      },
+      xml: `<tran:TrafficSpace gml:id="${bl[0]}_TS">\n  <tran:function>busLane</tran:function>\n  <tran:usage>bus</tran:usage>\n  <tran:granularity>lane</tran:granularity>\n  <tran:trafficDirection>${bl[9] || 'forwards'}</tran:trafficDirection>\n</tran:TrafficSpace>`
+    }, true);
   } else if (hit.kind === 'road') {
     const r = hit.data;
     const ovId = r[17] || '—', ovLrs = r[18] || '—', ovSpd = r[19] || '—';
@@ -1534,7 +1620,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
         'Odległość dopasowania': ovDist,
         'Zakazy skrętu (Overture)': it[7] || 0,
         'Dozwolone relacje ruchu': ovRel,
-        'Hierarchia Z': 'Z + 0.06 m',
+        'Hierarchia Z': 'Z + 0.058 m (unioned, bez Z-fighting)',
         'EPSG:2180': `E ${it[3]}, N ${it[4]}`,
       },
       xml: `<tran:Intersection gml:id="${it[0]}">\n  <gml:name>${it[1]}</gml:name>\n  <core:genericAttribute><gen:StringAttribute><gen:name>overture_id</gen:name><gen:value>${ovCid}</gen:value></gen:StringAttribute></core:genericAttribute>\n  <core:genericAttribute><gen:StringAttribute><gen:name>permitted_relations</gen:name><gen:value>${ovRel}</gen:value></gen:StringAttribute></core:genericAttribute>\n</tran:Intersection>`

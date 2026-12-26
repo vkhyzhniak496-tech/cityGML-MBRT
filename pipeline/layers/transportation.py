@@ -22,6 +22,8 @@ from shapely.ops import substring, unary_union
 from shapely.strtree import STRtree
 
 from pipeline.config import (
+    Z_OFF_BUS_LANE,
+    Z_OFF_INTERSECTION,
     Z_OFF_LANE_MARK,
     Z_OFF_MEDIAN,
     Z_OFF_PTKM,
@@ -458,9 +460,18 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
                 src_lbl = "OSM active track (independent >20m from BDOT10k)"
             else:
                 src_lbl = "OSM active track (OT_ADMS_A)"
-            emit_single_track(ln, rw_t, nm, src_lbl, orail["osm_id"], orail["timestamp"][:10])
+            # Split long/multipart tracks into <= 25.0 m segments so each TRAN_TRACK_* has a tight MBR in R-Tree!
+            if ln.length > 25.0:
+                n_chunks = int(math.ceil(ln.length / 25.0))
+                step = ln.length / n_chunks
+                for ci_s in range(n_chunks):
+                    sub_tr = substring(ln, ci_s * step, min(ln.length, (ci_s + 1) * step))
+                    if sub_tr.length >= 1.0:
+                        emit_single_track(sub_tr, rw_t, nm, src_lbl, orail["osm_id"], orail["timestamp"][:10])
+            else:
+                emit_single_track(ln, rw_t, nm, src_lbl, orail["osm_id"], orail["timestamp"][:10])
 
-    # Build 3.2 m wide carving corridor (+/- 1.6 m around every active OSM track axis)
+    # Build 3.2 m wide carving corridor (+/- 1.6 m, flat cap_style=2) around every active OSM track axis
     track_carve_polys = [ln.buffer(1.6, cap_style=2) for ln in active_osm_track_lines]
     track_carve_tree = STRtree(track_carve_polys) if track_carve_polys else None
 
@@ -581,6 +592,7 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
     trimmed_roads, intersections = _trim_road_network(raw_roads)
 
     road_chunks, road_ids, road_cc, lane_mark_chunks = [], [], [], []
+    bus_chunks, bus_ids, bus_meta = [], [], []
     road_meta = []
     road_gml_sections = collections.defaultdict(list)
     total_lane_spaces = 0
@@ -628,10 +640,8 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
             if ov_sl:
                 if ov_spd and not seg_eff["maxspeed"]:
                     seg_eff["maxspeed"] = ov_spd
-                if ov_surf and (not seg_eff["material"] or seg_eff["material"] == "masa bitumiczna"):
-                    # Keep BDOT10k explicit surface if distinct, else fill from Overture
-                    if not seg_eff["material"]:
-                        seg_eff["material"] = ov_surf
+                if ov_surf and not seg_eff["material"]:
+                    seg_eff["material"] = ov_surf
                 if ov_sl["ov_oneway"] and not seg_eff["oneway"]:
                     seg_eff["oneway"] = "yes"
                 if ov_sl["ov_lanes"]:
@@ -639,6 +649,9 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
                 elif ov_sl["ov_width"] and ov_sl["ov_width"] >= 3.0:
                     seg_eff["width_m"] = round(max(3.0, min(16.0, ov_sl["ov_width"])), 1)
                     seg_eff["half_w"] = seg_eff["width_m"] / 2.0
+                # Also recognize bus lanes from Overture access_restrictions!
+                if ov_usage == "bus" and not seg_eff["bus_lanes"]:
+                    seg_eff["bus_lanes"] = "overture:bus"
 
             # Densify road axis to <= 2.0 m BEFORE NMT Z-sampling!
             pts, normals = compute_polyline_normals(sub_line, densify_step=2.0)
@@ -647,13 +660,30 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
             lane_plan = _parse_lane_plan(seg_eff)
             n_lanes = len(lane_plan)
             W = seg_eff["width_m"]
-            lw = W / n_lanes
             hw = W / 2.0
 
-            # Pre-check if this sub-section intersects any active OSM 3.2 m track buffer
+            # Compute exact lateral lane widths: if active bus lane present, allocate 3.25 m to outer right bus lane!
+            has_bus = any(l["is_bus"] for l in lane_plan)
+            if has_bus:
+                bus_count_in_seg = sum(1 for l in lane_plan if l["is_bus"])
+                if n_lanes == 1:
+                    lane_widths = [min(3.25, W)]
+                else:
+                    bus_w = min(3.25, max(2.6, W * 0.55 / bus_count_in_seg))
+                    rem_w = max(1.8 * (n_lanes - bus_count_in_seg), W - bus_w * bus_count_in_seg)
+                    drv_w = rem_w / max(1, (n_lanes - bus_count_in_seg))
+                    lane_widths = [bus_w if l["is_bus"] else drv_w for l in lane_plan]
+                # Re-normalize total carriageway span cleanly
+                tot_w = sum(lane_widths)
+                hw_eff = tot_w / 2.0
+            else:
+                lane_widths = [W / n_lanes] * n_lanes
+                hw_eff = hw
+
+            # Pre-check if this sub-section intersects any active OSM 3.2 m track buffer (flat cap_style=2!)
             local_track_cut = None
             if track_carve_tree is not None:
-                seg_env = sub_line.buffer(hw + 0.5)
+                seg_env = sub_line.buffer(hw_eff + 0.5, cap_style=2)
                 thits = track_carve_tree.query(seg_env)
                 if len(thits) > 0:
                     cands = [track_carve_polys[int(ci)] for ci in thits if track_carve_polys[int(ci)].intersects(seg_env)]
@@ -662,14 +692,25 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
 
             seg_idx = len(road_meta)
             gml_lanes = []
+            cur_off = hw_eff
 
             for li, ln in enumerate(lane_plan):
-                off_l = hw - li * lw
-                off_r = hw - (li + 1) * lw
-                L_pts, R_pts = offset_strip(pts, normals, off_l, off_r)
-                cc_val = 5 if ln["is_bus"] else seg_eff["ccode"]
-                lane_usage = "bus" if ln["is_bus"] else ov_usage
+                lw_i = lane_widths[li]
+                off_l = cur_off
+                off_r = cur_off - lw_i
+                cur_off = off_r
 
+                L_pts, R_pts = offset_strip(pts, normals, off_l, off_r)
+                is_bus_lane = ln["is_bus"]
+                z_lane = Z_OFF_BUS_LANE if is_bus_lane else Z_OFF_SKJZ_ROAD
+                cc_val = 5 if is_bus_lane else seg_eff["ccode"]
+                lane_usage = "bus" if is_bus_lane else ov_usage
+
+                bus_idx_for_lane = -1
+                if is_bus_lane:
+                    bus_idx_for_lane = len(bus_meta)
+
+                lane_emitted = False
                 if local_track_cut is not None:
                     lane_poly = Polygon(L_pts + list(reversed(R_pts)))
                     if not lane_poly.is_valid:
@@ -687,42 +728,71 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
                             arr = np.empty((len(tris_2d) * 3, 3), dtype=np.float32)
                             for ti, (pa, pb, pc) in enumerate(tris_2d):
                                 k = ti * 3
-                                arr[k] = (pa[0] - center_e, dem.sample_nmt(pa[0], pa[1]) + Z_OFF_SKJZ_ROAD - Z_REF, -(pa[1] - center_n))
-                                arr[k + 1] = (pc[0] - center_e, dem.sample_nmt(pc[0], pc[1]) + Z_OFF_SKJZ_ROAD - Z_REF, -(pc[1] - center_n))
-                                arr[k + 2] = (pb[0] - center_e, dem.sample_nmt(pb[0], pb[1]) + Z_OFF_SKJZ_ROAD - Z_REF, -(pb[1] - center_n))
-                            road_chunks.append(arr)
-                            road_ids.append(np.full(len(tris_2d), seg_idx, dtype=np.uint32))
-                            road_cc.append(np.full(len(tris_2d), cc_val, dtype=np.uint8))
+                                arr[k] = (pa[0] - center_e, dem.sample_nmt(pa[0], pa[1]) + z_lane - Z_REF, -(pa[1] - center_n))
+                                arr[k + 1] = (pc[0] - center_e, dem.sample_nmt(pc[0], pc[1]) + z_lane - Z_REF, -(pc[1] - center_n))
+                                arr[k + 2] = (pb[0] - center_e, dem.sample_nmt(pb[0], pb[1]) + z_lane - Z_REF, -(pb[1] - center_n))
+                            if is_bus_lane:
+                                bus_chunks.append(arr)
+                                bus_ids.append(np.full(len(tris_2d), bus_idx_for_lane, dtype=np.uint32))
+                            else:
+                                road_chunks.append(arr)
+                                road_ids.append(np.full(len(tris_2d), seg_idx, dtype=np.uint32))
+                                road_cc.append(np.full(len(tris_2d), cc_val, dtype=np.uint8))
                             gml_lanes.append({
                                 "index": f"{li}_{sub_idx}", "func": ln["func"], "usage": lane_usage,
-                                "direction": ln["direction"], "turn": ln["turn"], "poly": sub_poly,
+                                "z_off": z_lane, "direction": ln["direction"], "turn": ln["turn"], "poly": sub_poly,
                             })
                             total_lane_spaces += 1
+                            lane_emitted = True
                             sub_idx += 1
                     else:
-                        arr = _pack_ribbon_tris(L_pts, R_pts, dem, Z_OFF_SKJZ_ROAD, center_e, center_n)
+                        arr = _pack_ribbon_tris(L_pts, R_pts, dem, z_lane, center_e, center_n)
                         if arr is not None:
                             ntris = len(arr) // 3
+                            if is_bus_lane:
+                                bus_chunks.append(arr)
+                                bus_ids.append(np.full(ntris, bus_idx_for_lane, dtype=np.uint32))
+                            else:
+                                road_chunks.append(arr)
+                                road_ids.append(np.full(ntris, seg_idx, dtype=np.uint32))
+                                road_cc.append(np.full(ntris, cc_val, dtype=np.uint8))
+                            gml_lanes.append({
+                                "index": str(li), "func": ln["func"], "usage": lane_usage,
+                                "z_off": z_lane, "direction": ln["direction"], "turn": ln["turn"], "L": L_pts, "R": R_pts,
+                            })
+                            total_lane_spaces += 1
+                            lane_emitted = True
+                else:
+                    arr = _pack_ribbon_tris(L_pts, R_pts, dem, z_lane, center_e, center_n)
+                    if arr is not None:
+                        ntris = len(arr) // 3
+                        if is_bus_lane:
+                            bus_chunks.append(arr)
+                            bus_ids.append(np.full(ntris, bus_idx_for_lane, dtype=np.uint32))
+                        else:
                             road_chunks.append(arr)
                             road_ids.append(np.full(ntris, seg_idx, dtype=np.uint32))
                             road_cc.append(np.full(ntris, cc_val, dtype=np.uint8))
-                            gml_lanes.append({
-                                "index": str(li), "func": ln["func"], "usage": lane_usage,
-                                "direction": ln["direction"], "turn": ln["turn"], "L": L_pts, "R": R_pts,
-                            })
-                            total_lane_spaces += 1
-                else:
-                    arr = _pack_ribbon_tris(L_pts, R_pts, dem, Z_OFF_SKJZ_ROAD, center_e, center_n)
-                    if arr is not None:
-                        ntris = len(arr) // 3
-                        road_chunks.append(arr)
-                        road_ids.append(np.full(ntris, seg_idx, dtype=np.uint32))
-                        road_cc.append(np.full(ntris, cc_val, dtype=np.uint8))
                         gml_lanes.append({
                             "index": str(li), "func": ln["func"], "usage": lane_usage,
-                            "direction": ln["direction"], "turn": ln["turn"], "L": L_pts, "R": R_pts,
+                            "z_off": z_lane, "direction": ln["direction"], "turn": ln["turn"], "L": L_pts, "R": R_pts,
                         })
                         total_lane_spaces += 1
+                        lane_emitted = True
+
+                if is_bus_lane and lane_emitted:
+                    bus_meta.append({
+                        "id": f"TRAN_BUS_{bus_idx_for_lane+1:04d}",
+                        "name": f"BUSPAS — {seg_eff['street']}",
+                        "street": seg_eff["street"],
+                        "w": round(lw_i, 2),
+                        "bus_tag": seg_eff["bus_lanes"] or "busLane",
+                        "spd": seg_eff["maxspeed"] or ov_spd,
+                        "mat": ov_surf or seg_eff["material"],
+                        "ov_id": ov_id,
+                        "ov_lrs": ov_lrs,
+                        "dir": ln["direction"],
+                    })
 
                 # Lane divider line between adjacent lanes (clipped away from carved tram corridors!)
                 if li > 0 and n_lanes >= 2:
@@ -751,7 +821,7 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
             road_meta.append({
                 "id": f"TRAN_RD_{seg_idx+1:05d}",
                 "name": seg_eff["street"], "klasa": seg_eff["klasa"],
-                "cc": 5 if any(l["is_bus"] for l in lane_plan) else seg_eff["ccode"],
+                "cc": 5 if has_bus else seg_eff["ccode"],
                 "w": seg_eff["width_m"], "mat": seg_eff["material"],
                 "lanes": str(n_lanes), "bus": seg_eff["bus_lanes"], "turn": seg_eff["turn_lanes"],
                 "oneway": seg_eff["oneway"], "spd": seg_eff["maxspeed"], "bver": seg_eff["bdot_version"][:10],
@@ -770,58 +840,89 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
                 "lanes": gml_lanes,
             })
 
-    # Pack tran:Intersection aprons (Z + 0.06 m), carved by 3.2 m track corridors & enriched with Overture type=connector (<= 5 m)!
+    # Merge overlapping tran:Intersection polygons via unary_union + buffer(0.2).buffer(-0.2)
+    # into ONE clean non-overlapping junction apron per intersection cluster on Z + 0.058 m!
     inter_chunks, inter_ids, inter_meta, intersections_gml = [], [], [], []
-    for isec in intersections:
-        ipoly = isec["poly"]
-        d_step = 4.0
-        if track_carve_tree is not None:
-            ihits = track_carve_tree.query(ipoly)
-            if len(ihits) > 0:
-                cands = [track_carve_polys[int(ci)] for ci in ihits if track_carve_polys[int(ci)].intersects(ipoly)]
-                if cands:
-                    ipoly = ipoly.difference(unary_union(cands))
-                    carved_intersections += 1
-                    d_step = 2.0
-        sub_polys = list(iter_polygons(ipoly, 0.5))
-        if not sub_polys:
-            continue
+    raw_inter_valid = [isec for isec in intersections if isec["poly"] is not None and not isec["poly"].is_empty]
+    if raw_inter_valid:
+        raw_jpolys = [isec["poly"] for isec in raw_inter_valid]
+        raw_jtree = STRtree(raw_jpolys)
+        merged_inter_geom = unary_union(raw_jpolys).buffer(0.2, join_style=2).buffer(-0.2, join_style=2)
+        for m_idx, mpoly in enumerate(iter_polygons(merged_inter_geom, 2.0), start=1):
+            # Gather constituent BDOT10k junction metadata
+            hit_idxs = raw_jtree.query(mpoly)
+            constituents = [raw_inter_valid[int(hi)] for hi in hit_idxs if raw_jpolys[int(hi)].intersects(mpoly)]
+            if not constituents:
+                c_pt = mpoly.centroid
+                streets = ["Skrzyżowanie"]
+                deg_sum = 3
+                cand_pts = [c_pt]
+            else:
+                streets = sorted({st for c in constituents for st in c["streets"]})
+                deg_sum = sum(c["degree"] for c in constituents)
+                cand_pts = [Point(c["center"][0], c["center"][1]) for c in constituents] + [mpoly.centroid]
 
-        # Match Overture type=connector within 5.0 m radius!
-        ov_conn = overture.match_connector(Point(isec["center"][0], isec["center"][1]), radius=5.0) if overture is not None else None
-        if ov_conn:
-            overture_matched_conns += 1
-            if ov_conn["prohibited_count"] > 0:
-                overture_prohib_nodes += 1
-
-        i_idx = len(inter_meta)
-        got_tris = False
-        for sp in sub_polys:
-            tris_2d = triangulate_polygon_to_tris_2d(sp, densify_step=d_step)
-            if not tris_2d:
+            # Carve away active 3.2 m OSM track corridors from the unioned intersection surface
+            ipoly = mpoly
+            d_step = 4.0
+            if track_carve_tree is not None:
+                ihits = track_carve_tree.query(ipoly)
+                if len(ihits) > 0:
+                    cands = [track_carve_polys[int(ci)] for ci in ihits if track_carve_polys[int(ci)].intersects(ipoly)]
+                    if cands:
+                        ipoly = ipoly.difference(unary_union(cands))
+                        carved_intersections += 1
+                        d_step = 2.0
+            sub_polys = list(iter_polygons(ipoly, 0.5))
+            if not sub_polys:
                 continue
-            got_tris = True
-            arr = np.empty((len(tris_2d) * 3, 3), dtype=np.float32)
-            for ti, (pa, pb, pc) in enumerate(tris_2d):
-                k = ti * 3
-                arr[k] = (pa[0] - center_e, dem.sample_nmt(pa[0], pa[1]) + Z_OFF_SKJZ_ROAD - Z_REF, -(pa[1] - center_n))
-                arr[k + 1] = (pc[0] - center_e, dem.sample_nmt(pc[0], pc[1]) + Z_OFF_SKJZ_ROAD - Z_REF, -(pc[1] - center_n))
-                arr[k + 2] = (pb[0] - center_e, dem.sample_nmt(pb[0], pb[1]) + Z_OFF_SKJZ_ROAD - Z_REF, -(pb[1] - center_n))
-            inter_chunks.append(arr)
-            inter_ids.append(np.full(len(tris_2d), i_idx, dtype=np.uint32))
-        if got_tris:
-            inter_meta.append({
-                "id": isec["gml_id"], "name": isec["name"], "deg": isec["degree"],
-                "ce": round(isec["center"][0], 1), "cn": round(isec["center"][1], 1),
-                "ov_id": ov_conn["overture_id"] if ov_conn else "",
-                "ov_dist": ov_conn["dist_m"] if ov_conn else -1,
-                "ov_prohib": ov_conn["prohibited_count"] if ov_conn else 0,
-                "ov_rel": ov_conn["permitted_relations"] if ov_conn else "",
-            })
-            intersections_gml.append({
-                "gml_id": isec["gml_id"], "name": isec["name"], "polys": sub_polys,
-                "ov_conn": ov_conn,
-            })
+
+            # Match Overture type=connector within 5.0 m radius of any constituent junction node
+            ov_conn = None
+            if overture is not None:
+                for pt_c in cand_pts:
+                    mc = overture.match_connector(pt_c, radius=5.0)
+                    if mc is not None:
+                        if ov_conn is None or mc["prohibited_count"] > ov_conn["prohibited_count"] or (
+                            mc["prohibited_count"] == ov_conn["prohibited_count"] and mc["dist_m"] < ov_conn["dist_m"]
+                        ):
+                            ov_conn = mc
+            if ov_conn:
+                overture_matched_conns += 1
+                if ov_conn["prohibited_count"] > 0:
+                    overture_prohib_nodes += 1
+
+            i_idx = len(inter_meta)
+            got_tris = False
+            for sp in sub_polys:
+                tris_2d = triangulate_polygon_to_tris_2d(sp, densify_step=d_step)
+                if not tris_2d:
+                    continue
+                got_tris = True
+                arr = np.empty((len(tris_2d) * 3, 3), dtype=np.float32)
+                for ti, (pa, pb, pc) in enumerate(tris_2d):
+                    k = ti * 3
+                    arr[k] = (pa[0] - center_e, dem.sample_nmt(pa[0], pa[1]) + Z_OFF_INTERSECTION - Z_REF, -(pa[1] - center_n))
+                    arr[k + 1] = (pc[0] - center_e, dem.sample_nmt(pc[0], pc[1]) + Z_OFF_INTERSECTION - Z_REF, -(pc[1] - center_n))
+                    arr[k + 2] = (pb[0] - center_e, dem.sample_nmt(pb[0], pb[1]) + Z_OFF_INTERSECTION - Z_REF, -(pb[1] - center_n))
+                inter_chunks.append(arr)
+                inter_ids.append(np.full(len(tris_2d), i_idx, dtype=np.uint32))
+            if got_tris:
+                cent = mpoly.centroid
+                gid = f"TRAN_INTER_{m_idx:04d}"
+                nm = "Węzeł: " + " / ".join(streets[:3])
+                inter_meta.append({
+                    "id": gid, "name": nm, "deg": deg_sum,
+                    "ce": round(cent.x, 1), "cn": round(cent.y, 1),
+                    "ov_id": ov_conn["overture_id"] if ov_conn else "",
+                    "ov_dist": ov_conn["dist_m"] if ov_conn else -1,
+                    "ov_prohib": ov_conn["prohibited_count"] if ov_conn else 0,
+                    "ov_rel": ov_conn["permitted_relations"] if ov_conn else "",
+                })
+                intersections_gml.append({
+                    "gml_id": gid, "name": nm, "polys": sub_polys,
+                    "ov_conn": ov_conn,
+                })
 
     # ------------------------------------------------------------------
     # 5. Footpaths & Dedicated Cycleways (OT_SKRP_L + OSM highway=cycleway + Overture footway/cycleway, Z + 0.045 m)
@@ -872,6 +973,9 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
         "road_pos": np.concatenate(road_chunks, axis=0) if road_chunks else np.zeros((0, 3), dtype=np.float32),
         "road_ids": np.concatenate(road_ids, axis=0) if road_ids else np.zeros((0,), dtype=np.uint32),
         "road_cc": np.concatenate(road_cc, axis=0) if road_cc else np.zeros((0,), dtype=np.uint8),
+        "bus_pos": np.concatenate(bus_chunks, axis=0) if bus_chunks else np.zeros((0, 3), dtype=np.float32),
+        "bus_ids": np.concatenate(bus_ids, axis=0) if bus_ids else np.zeros((0,), dtype=np.uint32),
+        "bus_meta": bus_meta,
         "lane_mark_pos": np.concatenate(lane_mark_chunks, axis=0) if lane_mark_chunks else np.zeros((0, 3), dtype=np.float32),
         "road_meta": road_meta,
         "road_gml_sections": road_gml_sections,
@@ -904,7 +1008,7 @@ def build_transportation_layer(bdot, dem, osm, center_e, center_n, overture=None
             "green_medians": len(median_records),
             "osm_enriched_roads": osm_enriched_cnt,
             "osm_newer_roads": osm_newer_cnt,
-            "bus_lane_segments": bus_lane_cnt,
+            "bus_lane_segments": len(bus_meta),
             "overture_release": overture.release if overture is not None else "",
             "overture_matched_roads": overture_matched_roads,
             "overture_lrs_splits": overture_lrs_splits,

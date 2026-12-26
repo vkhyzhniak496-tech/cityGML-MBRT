@@ -22,6 +22,8 @@ from pipeline.config import (
     GML_GZ_OUTPUT_PATH,
     GML_OUTPUT_PATH,
     SRS_NAME,
+    Z_OFF_BUS_LANE,
+    Z_OFF_INTERSECTION,
     Z_OFF_MEDIAN,
     Z_OFF_PLANTCOVER,
     Z_OFF_PLATFORM,
@@ -212,18 +214,19 @@ def write_citygml3(bdot, dem, relief, buildings, transport, vegetation, water, f
                 }, "      ")
                 for ln in sec["lanes"]:
                     lid = f"{sid}_L{ln['index']}"
+                    z_ln = ln.get("z_off", Z_OFF_SKJZ_ROAD)
                     if "poly" in ln:
                         ext = orient_ccw_ring(ln["poly"].exterior.coords)
                         if len(ext) < 3:
                             continue
-                        ring3 = [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_SKJZ_ROAD, 2)) for e, n in ext]
+                        ring3 = [(e, n, round(dem.sample_nmt(e, n) + z_ln, 2)) for e, n in ext]
                         holes3 = [
-                            [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_SKJZ_ROAD, 2)) for e, n in reversed(orient_ccw_ring(h.coords))]
+                            [(e, n, round(dem.sample_nmt(e, n) + z_ln, 2)) for e, n in reversed(orient_ccw_ring(h.coords))]
                             for h in ln["poly"].interiors if len(orient_ccw_ring(h.coords)) >= 3
                         ]
                     else:
                         ring2 = ln["L"] + list(reversed(ln["R"]))
-                        ring3 = [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_SKJZ_ROAD, 2)) for e, n in ring2]
+                        ring3 = [(e, n, round(dem.sample_nmt(e, n) + z_ln, 2)) for e, n in ring2]
                         holes3 = None
                     usage_val = xml_esc(ln.get("usage") or sec.get("ov_usage") or "car")
                     f.write(f'      <tran:trafficSpace><tran:TrafficSpace gml:id="{lid}_TS">')
@@ -242,9 +245,9 @@ def write_citygml3(bdot, dem, relief, buildings, transport, vegetation, water, f
                     for ip in polys:
                         ext = orient_ccw_ring(ip.exterior.coords)
                         if len(ext) >= 3:
-                            r3 = [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_SKJZ_ROAD, 2)) for e, n in ext]
+                            r3 = [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_INTERSECTION, 2)) for e, n in ext]
                             h3 = [
-                                [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_SKJZ_ROAD, 2)) for e, n in reversed(orient_ccw_ring(h.coords))]
+                                [(e, n, round(dem.sample_nmt(e, n) + Z_OFF_INTERSECTION, 2)) for e, n in reversed(orient_ccw_ring(h.coords))]
                                 for h in ip.interiors if len(orient_ccw_ring(h.coords)) >= 3
                             ]
                             valid_polys.append((r3, h3))
